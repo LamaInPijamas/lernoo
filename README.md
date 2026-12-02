@@ -19,6 +19,12 @@ przeglądarka                          serwer (Express)
                                       └──────────────────────────────┘
 ```
 
+## Jak to wygląda
+
+| start | egzamin | raport |
+|---|---|---|
+| ![start](docs/screens/01-start.png) | ![egzamin](docs/screens/02-egzamin.png) | ![raport](docs/screens/04-raport.png) |
+
 ## Szybki start
 
 ```bash
