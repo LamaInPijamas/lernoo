@@ -116,6 +116,18 @@ npm run e2e                       # pełna pętla w Chrome + zrzuty ekranu
 | `GEMINI_TTS_MODEL` | `gemini-3.8-flash-tts` | model głosu |
 | `GEMINI_TTS_VOICE` | `Aoede` | barwa głosu |
 
+## Koszt na płatnym planie (stan: grudzień 2026)
+
+| model | rola | cena |
+|---|---|---|
+| `gemini-3.8-flash-tts` | głos | $9 / 1M tokenów audio = **$0,00225 za 10 s mowy** (≈ $0,013/min) |
+| `gemini-3.8-flash-lite-tts` | tańszy głos | $6 / 1M = $0,0015 za 10 s |
+| `gemini-3.5-flash-lite` | rozmowa | $0,30 / 1M wejścia, $2,50 / 1M wyjścia |
+
+Jedna sesja egzaminu to ~60 s mowy + ~7 wywołań modelu → **ok. $0,02**.
+Minimalne doładowanie w AI Studio to **$5**, czyli ~250 sesji.
+Od 1 stycznia 2027 ceny TTS rosną dwukrotnie ($18 / 1M).
+
 ## Ograniczenia, o których warto wiedzieć
 
 - **Dyktowanie**: Chrome, Edge, Safari. Firefox nie ma `SpeechRecognition` — zostaje

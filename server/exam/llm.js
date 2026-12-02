@@ -65,6 +65,9 @@ async function callModel({ model, key, system, user, temperature, timeoutMs, wit
 
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
+      if (res.status === 402) {
+        console.error('[llm] 402 — brak środków na koncie Gemini (doładuj w AI Studio → Billing)');
+      }
       return { status: res.status, error: detail.slice(0, 200) };
     }
 
