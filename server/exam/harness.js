@@ -2,7 +2,7 @@ import { buildSystemPrompt, buildTurnPrompt, transition, CRITERIA, PHASE_LABEL, 
 import { generateJson, llmMode } from './llm.js';
 import { offlineReaction, offlineReport, heuristicScore } from './offline.js';
 import { pickPair } from './topics.js';
-import { CRISIS_TEXT, detectCrisis, isCrisisReply } from './safety.js';
+import { AI_NOTE, CRISIS_TEXT, detectCrisis, disclosesAi, isAiQuestion, isCrisisReply } from './safety.js';
 
 export const LIMITS = {
   maxUserTurns: 9,
@@ -84,7 +84,7 @@ export function createSession(id, { name = '' } = {}) {
 }
 
 export function greeting(session) {
-  const say = `Dzień dobry. Nazywam się Zofia i poprowadzę Twoją próbę egzaminu ustnego. Temat na dziś: „${session.topic.title}". Gotowy?`;
+  const say = `Dzień dobry. Jestem Zofia, program AI, i poprowadzę Twoją próbę egzaminu ustnego. Temat na dziś: „${session.topic.title}". Gotowy?`;
   pushAssistant(session, say);
   return {
     say,
@@ -170,6 +170,9 @@ export async function submitTurn(session, text) {
     turn.mood = setup.mood;
     turn.gesture = setup.gesture;
   }
+
+  // Pytanie „jesteś człowiekiem?” — odpowiedź wprost, niezależnie od modelu (zasada 1).
+  if (isAiQuestion(clean) && !disclosesAi(say)) say = `${AI_NOTE} ${say}`.trim();
 
   // Ocena i pamięć
   // Model czasem zapomina o polu "score" (szczególnie gdy fazą jest pytanie).

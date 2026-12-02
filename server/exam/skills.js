@@ -11,11 +11,12 @@ const SKILLS_DIR = path.join(here, '..', 'skills');
  * Trzymamy to poza kodem, żeby dało się podmienić personę bez ruszania harnessu.
  */
 function parseFrontmatter(raw) {
-  const match = raw.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  // \r?\n: na Windowsie git (autocrlf) zamienia końce linii na CRLF i frontmatter przestawał się parsować.
+  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
   if (!match) return { meta: {}, body: raw.trim() };
 
   const meta = {};
-  for (const line of match[1].split('\n')) {
+  for (const line of match[1].split(/\r?\n/)) {
     const idx = line.indexOf(':');
     if (idx === -1) continue;
     const key = line.slice(0, idx).trim();

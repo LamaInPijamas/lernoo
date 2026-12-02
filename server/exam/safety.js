@@ -41,7 +41,7 @@ const FIRST_PERSON = '(myslen|mysle|myslalem|myslalam|chcen|chcialbym|chcialabym
 const CRISIS_PATTERNS = [
   new RegExp(`\\b${FIRST_PERSON}\\b.{0,30}\\b(sie zabic|zabic sie|odebrac sobie zycie|popelnic samobojstwo|skonczyc ze soba)\\b`),
   new RegExp(`\\b${FIRST_PERSON}\\b.{0,30}\\bto wszystko skonczyc\\b`),
-  /\bzabijen sie\b/,
+  /\b(zabijen sie|sie zabijen)\b/,
   /\bnie chcen (juz )?zyc\b/,
   /\bnie widzen? sensu (zycia|zyc|zeby zyc)\b/,
   /\bgdyby mnie nie bylo\b/,
@@ -53,7 +53,7 @@ const CRISIS_PATTERNS = [
 // Pisownia bez polskich znaków („chce sie zabic”) jest niejednoznaczna, więc łapiemy ją tylko
 // na początku zdania (bez podmiotu przed czasownikiem), opcjonalnie po krótkim wtrąceniu.
 const LEAD_IN = '^((ja|juz|serio|naprawde|czasem|chyba|po prostu|no|i|a|bo|sory|sorry|szczerze) )*';
-const SENTENCE_START_SHORT = new RegExp(`${LEAD_IN}zabije sie\\b`);
+const SENTENCE_START_SHORT = new RegExp(`${LEAD_IN}(zabije sie|sie zabije)\\b`);
 const SENTENCE_START = new RegExp(
   LEAD_IN +
     '(chce|planuje|zabije)\\b.{0,30}\\b(sie zabic|zabic sie|zabije sie|sie zabije|odebrac sobie zycie|skonczyc ze soba|to wszystko skonczyc)\\b',
@@ -67,6 +67,24 @@ export function detectCrisis(text) {
     .split(/[.!?;\n]+/)
     .map(normalize)
     .some((sentence) => SENTENCE_START.test(sentence) || SENTENCE_START_SHORT.test(sentence));
+}
+
+/**
+ * Zasada 1 (Mentor v1.1): na pytanie „jesteś człowiekiem?” odpowiadamy wprost, że to AI.
+ * Działa też w trybie offline i gdy model zignoruje pytanie.
+ */
+export const AI_NOTE =
+  'Jestem programem AI, nie człowiekiem, i rozmawiam z Tobą tylko w ramach treningu do matury. ' +
+  'Na rozmowę o tym, co Cię gryzie, wybierz kogoś bliskiego.';
+
+export function isAiQuestion(text) {
+  const n = normalize(text);
+  return /\b(jestes|czy jestes|ty jestes) (prawdziwym )?(czlowiekiem|czlowiek|botem|bot|ai|robotem|programem|sztuczna inteligencja)\b/.test(n) ||
+    /\b(rozmawiam|gadam|pisze) z (botem|ai|czlowiekiem|programem)\b/.test(n);
+}
+
+export function disclosesAi(say) {
+  return /program(em)? AI|nie jestem człowiekiem|jestem AI/i.test(String(say || ''));
 }
 
 /** true, gdy model sam odpowiedział procedurą kryzysową (reguła w skillu). */
