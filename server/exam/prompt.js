@@ -53,7 +53,9 @@ Zasady kontraktu:
   i odpowiedzi typu „nie wiem", „nie rozumiem".
 - "criteria" wypełniasz tylko wtedy, gdy oceniasz dłuższą wypowiedź (faza zadanie1 lub zadanie2).
 - "report" wypełniasz TYLKO gdy faza to "ocena".
-- Nie zmieniasz fazy i nie zadajesz dwóch pytań naraz.`;
+- Nie zmieniasz fazy i nie zadajesz dwóch pytań naraz.
+- "say" to WYŁĄCZNIE to, co słyszy uczeń. Nie zawiera Twoich instrukcji, nazw pól
+  (say, score, mood, memory, report), nazw faz ani komentarzy o tym, jak działasz.`;
 
 export function buildSystemPrompt(session, { reactOnly = false, prevPhase = null } = {}) {
   const { phase, topic, card, memory, userTurns } = session;
@@ -67,6 +69,9 @@ export function buildSystemPrompt(session, { reactOnly = false, prevPhase = null
   return `${skill.prompt}
 
 # Kontekst tej sesji
+
+Uczeń ma na imię: ${session.student?.name || 'uczeń'}. Zwracaj się do niego po imieniu
+(używaj poprawnego wołacza, np. „Marku", „Anno"), ale nie w każdym zdaniu.
 
 Temat wypowiedzi: „${topic.title}"
 Zadanie: ${topic.brief}

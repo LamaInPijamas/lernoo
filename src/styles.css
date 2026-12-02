@@ -1129,3 +1129,43 @@ body[data-state='listening'] .levels {
   border: 1px solid rgba(255, 179, 123, 0.2);
   display: block;
 }
+
+/* Imię ucznia — pole obowiązkowe przed startem. */
+.name-form {
+  width: min(320px, 100%);
+  margin-bottom: 6px;
+}
+
+.name-form label {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+  margin-bottom: 6px;
+}
+
+.name-form input {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 11px 14px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.95rem;
+}
+
+.name-form input::placeholder {
+  color: var(--muted);
+}
+
+.name-hint {
+  margin: 6px 0 0;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.report-who {
+  margin: -10px 0 16px;
+  font-size: 0.84rem;
+  color: var(--muted);
+}

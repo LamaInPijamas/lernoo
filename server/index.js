@@ -84,8 +84,15 @@ app.get('/api/config', (req, res) => {
 });
 
 app.post('/api/session', rateLimit, async (req, res) => {
+  const raw = String(req.body?.name ?? '').replace(/\s+/g, ' ').trim();
+  const name = raw.replace(/[^\p{L}\p{M}\s'\-.]/gu, '').slice(0, 40).trim();
+
+  if (name.length < 2) {
+    return res.status(400).json({ error: 'Podaj imię (co najmniej 2 znaki).' });
+  }
+
   const id = crypto.randomUUID();
-  const session = createSession(id);
+  const session = createSession(id, { name });
   sessions.set(id, session);
   const turn = greeting(session);
   res.json({ id, mode: llmMode(), ...turn });

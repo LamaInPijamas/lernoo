@@ -2,7 +2,8 @@
 
 Trener ustnego egzaminu z języka polskiego. Awatar 3D (Pani Zofia) prowadzi rozmowę:
 wita, zadaje temat, dopyta o to, co powiedziałeś, przechodzi do tekstu ikonicznego
-i wystawia ocenę wg pięciu kryteriów.
+i wystawia ocenę wg pięciu kryteriów. Przed startem uczeń podaje imię — egzaminatorka
+zwraca się do niego po imieniu, a raport jest podpisany.
 
 Wszystko, co decyduje o rozmowie — persona, pamięć, kolejność faz, ocena — siedzi
 w tym repozytorium. Nie ma tu zamkniętej platformy awatarowej ani agentowej.
@@ -64,7 +65,7 @@ heurystycznie, a mówi lektorem systemowym. Klucz dokłada LLM i głos Gemini.
 | `server/exam/offline.js` | egzaminator awaryjny + heurystyczna ocena |
 | `src/avatar.js` | TalkingHead: `setMood`, `playGesture`, mowa z PCM lub lektora |
 | `src/speech.js` | dyktowanie w przeglądarce (bez wysyłania audio na serwer) |
-| `src/main.js` | UI, stany, raport |
+| `src/main.js` | UI, stany, raport, bramka z imieniem |
 
 Fazy ustala kod, nie model. Model dostaje fazę jako fakt i nie może jej zmienić —
 dzięki temu egzamin nie rozjeżdża się, gdy LLM zgubi wątek.
@@ -128,6 +129,12 @@ npm run e2e                       # pełna pętla w Chrome + zrzuty ekranu
   wyczerpać limit — wtedy egzaminatorka mówi lektorem systemowym (`"tts": "browser"` w `/api/health`).
   Do pokazów bez limitu: lokalny [Piper](https://github.com/rhasspy/piper) (MIT) albo płatny plan Gemini.
 - **Ocena jest treningowa**, nieoficjalna. Nie udajemy punktacji CKE.
+- **TTS dostaje wyłącznie tekst do przeczytania.** Żadnych instrukcji stylu w prompcie —
+  sprawdzone: dopisane „Powiedz to ciepło…" model czytał na głos (36 znaków → 15 s audio
+  zamiast 2,2 s). Styl wynika więc z doboru głosu, nie z promptu.
+- **Wyciek „meta" do mowy jest cięty po stronie serwera** (`sanitizeSay`): jeśli model
+  włoży w `say` instrukcje, nazwy pól albo fragment persony, uczeń dostaje bezpieczne
+  zdanie zamiast promptu. Limit wypowiedzi: 320 znaków.
 
 ## Wdrożenie
 

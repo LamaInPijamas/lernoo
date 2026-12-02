@@ -170,6 +170,7 @@ export class Avatar {
   /**
    * Animacja ust z obwiedni głośności.
    * 45 ms na klatkę — przy 24 kHz to ~1080 próbek, dość, by złapać sylabę.
+   * Skala jest celowo zaniżona: pełne 1.0 na jawOpen wygląda jak krzyk, a nie mowa.
    */
   envelopeAnim(samples, sampleRate) {
     const shapes = this.mouthShapes;
@@ -202,12 +203,13 @@ export class Avatar {
     for (let f = 0; f < frames; f++) {
       const local =
         (rms[Math.max(0, f - 1)] + 2 * rms[f] + rms[Math.min(frames - 1, f + 1)]) / 4;
-      let v = Math.min(1, Math.pow(local / peak, 0.72));
-      smooth = v * 0.6 + smooth * 0.4;
+      let v = Math.min(1, Math.pow(local / peak, 0.85));
+      smooth = v * 0.55 + smooth * 0.45;
       dt.push(frameMs);
-      jaw.push(Number(smooth.toFixed(3)));
-      funnel.push(Number((smooth * 0.3).toFixed(3)));
-      pucker.push(Number((smooth * 0.18).toFixed(3)));
+      // 0.5 to maksimum przy głośnej sylabie — usta mają się otwierać, nie rozdzierać.
+      jaw.push(Number((smooth * 0.5).toFixed(3)));
+      funnel.push(Number((smooth * 0.14).toFixed(3)));
+      pucker.push(Number((smooth * 0.08).toFixed(3)));
     }
 
     const vs = { jawOpen: jaw };
@@ -268,8 +270,14 @@ export class Avatar {
   pickPolishVoice() {
     if (!('speechSynthesis' in window)) return null;
     if (this.voice) return this.voice;
-    const voices = window.speechSynthesis.getVoices();
-    this.voice = voices.find((v) => v.lang?.toLowerCase() === 'pl-pl') || voices.find((v) => v.lang?.toLowerCase().startsWith('pl')) || null;
+
+    const polish = window.speechSynthesis.getVoices().filter((v) => v.lang?.toLowerCase().startsWith('pl'));
+    // Kolejność ma znaczenie: na macOS najlepiej brzmi „Zosia", na Windows „Paulina".
+    const preferred = ['zosia', 'paulina', 'zofia', 'ewa', 'maja', 'google polski', 'microsoft'];
+    this.voice =
+      preferred.map((name) => polish.find((v) => v.name?.toLowerCase().includes(name))).find(Boolean) ||
+      polish[0] ||
+      null;
     return this.voice;
   }
 
@@ -280,9 +288,9 @@ export class Avatar {
     this.flapTimer = setInterval(() => {
       phase += 1;
       // Kształt zbliżony do sylab: sin z losowym oddechem, nie sinusoida.
-      const v = 0.12 + 0.5 * Math.abs(Math.sin(phase * 0.9)) * (0.65 + Math.random() * 0.35);
+      const v = 0.06 + 0.26 * Math.abs(Math.sin(phase * 0.9)) * (0.65 + Math.random() * 0.35);
       try {
-        this.head.setFixedValue('jawOpen', Math.min(0.85, v));
+        this.head.setFixedValue('jawOpen', Math.min(0.34, v));
       } catch {
         /* nieistotne */
       }

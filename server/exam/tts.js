@@ -94,9 +94,13 @@ function parseWav(buffer) {
   return { pcm: data, sampleRate: fmt.sampleRate };
 }
 
-async function callModel({ model, key, text, style, timeoutMs }) {
+async function callModel({ model, key, text, timeoutMs }) {
+  // UWAGA: do modelu idzie WYŁĄCZNIE tekst do przeczytania.
+  // Sprawdzone empirycznie: każde polecenie stylu dopisane przed tekstem
+  // („Powiedz to ciepło…") model czyta na głos — 36 znaków tekstu dało 15 s audio.
+  // Ten sam tekst bez instrukcji: 2,2 s. Dlatego zero promptu, sama treść.
   const body = {
-    contents: [{ parts: [{ text: `${style} Mów po polsku:\n\n${text}` }] }],
+    contents: [{ parts: [{ text }] }],
     generationConfig: {
       responseModalities: ['AUDIO'],
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: ttsVoice() } } },
@@ -151,24 +155,18 @@ export async function synthesize({ text, mood = 'neutral', timeoutMs = 20000 }) 
   const key = process.env.GEMINI_API_KEY;
   if (!key || !text) return null;
 
-  const style =
-    {
-      warm: 'Powiedz to ciepło, spokojnie, jak doświadczona nauczycielka.',
-      encouraging: 'Powiedz to z uznaniem i uśmiechem w głosie.',
-      strict: 'Powiedz to rzeczowo i stanowczo, ale bez zniecierpliwienia.',
-      thinking: 'Powiedz to z namysłem, wolniej, jakbyś właśnie notowała.',
-      pleased: 'Powiedz to z wyraźną radością.',
-      neutral: 'Powiedz to spokojnie i wyraźnie.',
-    }[mood] || 'Powiedz to spokojnie i wyraźnie.';
-
-  const clean = String(text).replace(/[*_#`]/g, '').slice(0, 900);
+  const clean = String(text)
+    .replace(/[*_#`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 600);
 
   const key2 = cacheKey(clean, mood);
   const hit = cache.get(key2);
   if (hit) return { ...hit, cached: true };
 
   for (const model of ttsModelChain()) {
-    const result = await callModel({ model, key, text: clean, style, timeoutMs });
+    const result = await callModel({ model, key, text: clean, timeoutMs });
     if (result.pcm?.length) {
       const payload = {
         audio: result.pcm.toString('base64'),

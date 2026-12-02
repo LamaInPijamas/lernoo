@@ -45,7 +45,9 @@ try {
   await page.goto(BASE, { waitUntil: 'networkidle', timeout: 45000 });
   await page.screenshot({ path: `${OUT}/01-intro.png` });
 
-  // 1. Start
+  // 1. Imię + start (czekamy, aż aplikacja wstanie — inaczej boot nadpisze pole)
+  await page.waitForFunction(() => document.body.dataset.state !== 'loading', { timeout: 30000 });
+  await page.fill('#name', 'Marek');
   await page.getByRole('button', { name: 'Zacznij próbę' }).click();
   await page.waitForFunction(
     () => document.querySelector('#line')?.textContent?.includes('Dzień dobry'),
@@ -93,13 +95,16 @@ try {
   if (bars !== 5) problems.push(`raport ma ${bars} słupków, oczekiwano 5`);
   if (!overall || overall === '—') problems.push('raport bez wyniku');
 
+  const reportWho = await page.textContent('#report-who');
+  if (!reportWho?.includes('Marek')) problems.push('raport bez imienia ucznia');
+
   for (const phase of ['zadanie1', 'pytania', 'zadanie2', 'ocena']) {
     if (!seen.has(phase)) problems.push(`faza "${phase}" nigdy nie wystąpiła`);
   }
 
   // 4. Mobilny widok
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await mobile.goto(`${BASE}/?start=1`, { waitUntil: 'networkidle', timeout: 45000 });
+  await mobile.goto(`${BASE}/?start=1&name=Marek`, { waitUntil: 'networkidle', timeout: 45000 });
   await mobile.waitForSelector('#mic:not([hidden])', { timeout: 20000 });
   await mobile.screenshot({ path: `${OUT}/05-mobile.png`, fullPage: false });
 

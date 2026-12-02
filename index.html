@@ -36,6 +36,10 @@
         </a>
 
         <div class="stats" aria-live="polite">
+          <div class="stat" id="who" hidden>
+            <span id="who-name"></span>
+            <small>uczeń</small>
+          </div>
           <div class="stat">
             <span id="stat-xp">0</span>
             <small>XP</small>
@@ -154,7 +158,21 @@
           <li><b>Twój głos</b> jest przetwarzany w przeglądarce</li>
         </ul>
         <div class="intro-actions">
-          <button id="start" class="primary" type="button">Zacznij próbę</button>
+          <div class="name-form">
+            <label for="name">Jak masz na imię?</label>
+            <input
+              id="name"
+              name="name"
+              type="text"
+              placeholder="np. Marek"
+              autocomplete="given-name"
+              maxlength="40"
+              minlength="2"
+              required
+            />
+            <p class="name-hint" id="name-hint">Egzaminatorka zwróci się do Ciebie po imieniu.</p>
+          </div>
+          <button id="start" class="primary" type="button" disabled>Zacznij próbę</button>
           <p class="intro-note" id="intro-note">
             Potrzebny Chrome, Edge lub Safari. Nic nie instalujesz.
           </p>
@@ -171,6 +189,7 @@
         <button class="close" id="report-close" type="button" aria-label="Zamknij raport">×</button>
         <p class="modal-kicker">raport z próby</p>
         <h2 id="report-title">Twój wynik</h2>
+        <p class="report-who" id="report-who"></p>
         <p class="report-overall"><b id="report-overall">—</b><span>/ 5 średnia z odpowiedzi</span></p>
         <div class="bars" id="report-bars"></div>
         <p class="report-summary" id="report-summary"></p>

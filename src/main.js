@@ -7,6 +7,11 @@ const $ = (selector) => document.querySelector(selector);
 const el = {
   body: document.body,
   start: $('#start'),
+  name: $('#name'),
+  nameHint: $('#name-hint'),
+  who: $('#who'),
+  whoName: $('#who-name'),
+  reportWho: $('#report-who'),
   intro: $('#intro'),
   introNote: $('#intro-note'),
   avatar: $('#avatar'),
@@ -341,7 +346,45 @@ function showReport(report) {
 
 /* --------------------------------- start ------------------------------- */
 
+/** Imię jest wymagane — bez niego nie ma egzaminu. */
+function readName() {
+  return el.name.value.replace(/\s+/g, ' ').trim().slice(0, 40);
+}
+
+function nameIsValid(name) {
+  return name.length >= 2;
+}
+
+function syncStartState() {
+  const ok = nameIsValid(readName());
+  el.start.disabled = !ok;
+  el.nameHint.textContent = ok
+    ? 'Egzaminatorka zwróci się do Ciebie po imieniu.'
+    : 'Wpisz imię (co najmniej 2 znaki), żeby zacząć.';
+}
+
+function setStudent(name) {
+  el.who.hidden = false;
+  el.whoName.textContent = name;
+  el.reportWho.textContent = `Raport dla: ${name}`;
+  el.reportWho.hidden = false;
+}
+
 async function startExam() {
+  const name = readName();
+  if (!nameIsValid(name)) {
+    el.name.focus();
+    syncStartState();
+    return;
+  }
+
+  try {
+    localStorage.setItem('lernoo:name', name);
+  } catch {
+    /* tryb prywatny — trudno */
+  }
+
+  setStudent(name);
   el.start.disabled = true;
   el.intro.classList.add('is-leaving');
   setTimeout(() => {
@@ -354,7 +397,7 @@ async function startExam() {
   }, 1000);
 
   try {
-    const session = await api.createSession();
+    const session = await api.createSession(name);
     state.sessionId = session.id;
     applyTurn(session);
     resetSessionUi();
@@ -426,6 +469,16 @@ async function initAvatar() {
 }
 
 async function boot() {
+  // Nie nadpisujemy tego, co użytkownik zdążył wpisać, zanim wstał awatar.
+  if (!el.name.value.trim()) {
+    try {
+      el.name.value = localStorage.getItem('lernoo:name') || '';
+    } catch {
+      /* tryb prywatny */
+    }
+  }
+  syncStartState();
+
   setStatus('loading');
   setupSpeech();
   bindEvents();
@@ -435,12 +488,25 @@ async function boot() {
   // Haczyk diagnostyczny: w konsoli widać stan sesji i uchwyt do awatara.
   window.__lernoo = { state, api };
 
-  // ?start=1 pomija ekran powitalny — przydatne do osadzania i do testów.
-  if (new URLSearchParams(location.search).get('start') === '1') startExam();
+  // ?start=1 pomija ekran powitalny (wymaga imienia: ?start=1&name=Marek).
+  const params = new URLSearchParams(location.search);
+  const fromUrl = (params.get('name') || '').trim();
+  if (fromUrl) {
+    el.name.value = fromUrl.slice(0, 40);
+    syncStartState();
+  }
+  if (params.get('start') === '1' && nameIsValid(readName())) startExam();
 }
 
 function bindEvents() {
   el.start.addEventListener('click', startExam);
+  el.name.addEventListener('input', syncStartState);
+  el.name.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (!el.start.disabled) startExam();
+    }
+  });
   el.mic.addEventListener('click', toggleMic);
 
   el.typebar.hidden = false;

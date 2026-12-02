@@ -37,9 +37,10 @@ const health = await call('/api/health');
 check(health.status === 200 && health.data.ok, `health zwrócił ${health.status}`);
 console.log(`  tryb: llm=${health.data.llm} tts=${health.data.tts}`);
 
-const session = await call('/api/session', { method: 'POST', body: '{}' });
+const session = await call('/api/session', { method: 'POST', body: JSON.stringify({ name: 'Marek' }) });
 check(session.status === 200, `POST /api/session zwrócił ${session.status}`);
 check(typeof session.data.say === 'string' && session.data.say.length > 20, 'brak powitania');
+check(session.data.student?.name === 'Marek', 'imię ucznia nie trafiło do sesji');
 check(session.data.phase === 'intro', `start w fazie ${session.data.phase}, oczekiwano intro`);
 
 const id = session.data.id;

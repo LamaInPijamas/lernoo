@@ -15,7 +15,8 @@ async function jsonFetch(url, options = {}) {
 
 export const getConfig = () => jsonFetch('/api/config');
 
-export const createSession = () => jsonFetch('/api/session', { method: 'POST', body: '{}' });
+export const createSession = (name) =>
+  jsonFetch('/api/session', { method: 'POST', body: JSON.stringify({ name }) });
 
 export const sendTurn = (id, text) =>
   jsonFetch(`/api/session/${id}/turn`, { method: 'POST', body: JSON.stringify({ text }) });

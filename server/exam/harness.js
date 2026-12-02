@@ -13,15 +13,57 @@ export const LIMITS = {
 const MOODS = ['neutral', 'warm', 'thinking', 'encouraging', 'strict', 'pleased'];
 const GESTURES = ['none', 'handup', 'index', 'ok', 'thumbup', 'thumbdown', 'side', 'shrug'];
 
+/**
+ * Wyciek „meta" do mowy: model potrafi w polu `say` odtworzyć instrukcje, nazwy pól
+ * albo fragment persony. Uczeń wtedy słyszy prompt zamiast pytania. Tniemy to
+ * dwutorowo: (1) podejrzane wzorce, (2) twardy limit długości wypowiedzi.
+ */
+const META_SIGNALS = [
+  { re: /[{}]/, weight: 3, label: 'nawiasy JSON' },
+  { re: /\bjson\b/i, weight: 3, label: 'json' },
+  { re: /\bprompt|\binstrukcj|\bkontrakt|\bpersona\b/i, weight: 2, label: 'meta' },
+  { re: /\b(score|mood|memory|report|phase|say)\b\s*[:=]/i, weight: 3, label: 'nazwy pol' },
+  { re: /^\s*[-*#]\s/m, weight: 2, label: 'markdown' },
+  { re: /jesteś pani\w* zofi|20-letnim doświadczeniem|rubryk|harness/i, weight: 3, label: 'persona' },
+];
+
+const SAFE_LINE = {
+  intro: 'Dzień dobry. Zaczynamy?',
+  zadanie1: 'Wróćmy do zadania. Opowiedz mi, co w tej historii jest dla Ciebie najważniejsze.',
+  pytania: 'Wróćmy do tematu. Który fragment Twojej wypowiedzi uważasz za najważniejszy?',
+  zadanie2: 'Wróćmy do karty. Opisz jeszcze raz to, co widzisz na obrazie.',
+  ocena: 'Zakończmy tutaj. Przechodzę do oceny.',
+};
+
+export function capSpeech(text, max = 320) {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const lastStop = Math.max(cut.lastIndexOf('.'), cut.lastIndexOf('?'), cut.lastIndexOf('!'));
+  if (lastStop > max * 0.4) return cut.slice(0, lastStop + 1).trim();
+  const lastSpace = cut.lastIndexOf(' ');
+  return (lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trim();
+}
+
+export function sanitizeSay(text, phase = 'zadanie1') {
+  const hits = META_SIGNALS.filter((signal) => signal.re.test(text));
+  const weight = hits.reduce((sum, signal) => sum + signal.weight, 0);
+  if (weight >= 3) {
+    console.warn(`[turn] wycięto meta-wypowiedź (${hits.map((h) => h.label).join(', ')}): ${text.slice(0, 100)}`);
+    return SAFE_LINE[phase] || SAFE_LINE.zadanie1;
+  }
+  return capSpeech(text);
+}
+
 const wordCount = (text) => String(text || '').trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const uniq = (arr, max) => [...new Set(arr.map((x) => String(x).trim()).filter(Boolean))].slice(-max);
 
-export function createSession(id) {
+export function createSession(id, { name = '' } = {}) {
   const seed = Date.now();
   const { topic, card } = pickPair(seed);
   return {
     id,
+    student: { name },
     createdAt: Date.now(),
     updatedAt: Date.now(),
     phase: 'intro',
@@ -113,9 +155,11 @@ export async function submitTurn(session, text) {
   const raw = await react(session, clean, { reactOnly: Boolean(setup), prevPhase: step.prev });
   const turn = normalizeTurn(session, raw);
 
-  let say = turn.say;
+  let say = sanitizeSay(turn.say, session.phase);
+  turn.say = say;
+
   if (setup) {
-    say = `${trimSentences(turn.say, 1)} ${setup.say}`.trim();
+    say = `${trimSentences(say, 1)} ${setup.say}`.trim();
     turn.mood = setup.mood;
     turn.gesture = setup.gesture;
   }
@@ -250,6 +294,7 @@ export function buildReport(session, llmReport) {
     summary: llmReport?.summary || fallback.summary,
     tips: llmReport?.tips?.length ? llmReport.tips : fallback.tips,
     xp: session.xp,
+    student: session.student?.name || '',
     topic: session.topic.title,
   };
 }
@@ -268,6 +313,7 @@ export function snapshot(session) {
     progress: progressOf(session),
     xp: session.xp,
     ended: session.ended,
+    student: { name: session.student?.name || '' },
     topic: session.topic,
     card: session.card,
     memory: {

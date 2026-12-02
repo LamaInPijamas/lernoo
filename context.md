@@ -193,6 +193,9 @@ na ~5 sesji dziennie przy rotacji. Po wyczerpaniu wszystko dalej działa — tyl
 | **TTS free tier = 10 żądań/dobę na model** (429 `GenerateRequestsPerDayPerProjectPerModel-FreeTier`) | rotacja 4 modeli + cache + cooldown 15 min w `tts.js`; ostatecznie lektor przeglądarki |
 | `speechSynthesis` potrafi nigdy nie odpalić | guard 1,6 s + limit czasu w `speakBrowser()` / `speakSystem()` |
 | uczeń mówi podczas mowy awatara | barge-in: `avatar.stop()` na początku `submitAnswer()` |
+| **TTS czytał na głos instrukcję stylu** (36 znaków → 15 s audio) | do modelu idzie tylko `{ text }`; zero promptu w `tts.js` — sprawdzone, że bez instrukcji to 2,2 s |
+| **model włożył instrukcje w pole `say`** (uczeń słyszał prompt) | reguła w skillu + `sanitizeSay()` w `harness.js` (wzorce meta + limit 320 znaków) |
+| usta otwierały się jak przy krzyku | skala `jawOpen` × 0,5 w `envelopeAnim`, fallback flap max 0,34 |
 | `hidden` nie działał na elementach z `display:flex` | globalna reguła `[hidden]{display:none!important}` |
 | paski w raporcie niewidoczne | `<span>` w `<span>` nie przyjmuje `height` → `display:block` |
 | awatar patrzył w sufit | usunięte `lookAtCamera()` przy starcie; `avatarIdleHeadMove` 0,32 |
@@ -214,6 +217,14 @@ Pełna instrukcja: `DEPLOY.md`. Skrót decyzji:
 
 ---
 
+## 9a. Imię ucznia
+
+`POST /api/session` wymaga `{ "name": "..." }` (2–40 znaków, walidacja i sanityzacja
+w `server/index.js`). Imię trafia do `session.student.name`, do system promptu
+(„zwracaj się po imieniu, poprawny wołacz"), do `snapshot()` i do raportu.
+Frontend: bramka w `index.html` (`#name`) + `localStorage['lernoo:name']`,
+przycisk „Zacznij próbę" jest zablokowany do skutku.
+
 ## 10. Co jest zrobione, a czego nie ma
 
 Zrobione i sprawdzone:
@@ -225,6 +236,8 @@ Zrobione i sprawdzone:
 - [x] responsywność (desktop + 390×844), `prefers-reduced-motion`
 - [x] Docker (multi-stage, non-root, healthcheck) — obraz zbudowany i przetestowany
 - [x] `smoke` + `e2e` (playwright-core na systemowym Chrome)
+- [x] bramka z imieniem ucznia i raport podpisany imieniem
+- [x] filtr meta-treści w mowie (`sanitizeSay`) — przetestowany na 6 przypadkach
 
 Świadomie poza zakresem MVP (kolejność, jaką bym obrał):
 
