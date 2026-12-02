@@ -103,8 +103,8 @@ Zakładka **Environment → Environment Settings**, po jednej zmiennej na linię
 ```env
 PORT=3000
 GEMINI_API_KEY=wklej-tutaj-swoj-klucz
-GEMINI_MODEL=gemini-2.5-flash
-GEMINI_TTS_MODEL=gemini-2.5-flash-preview-tts
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_TTS_MODEL=gemini-3.8-flash-tts
 GEMINI_TTS_VOICE=Aoede
 ```
 
@@ -116,11 +116,16 @@ Przełącznik **Create Environment File** możesz zostawić włączony: nasz Doc
 tylko `package.json`, `index.html`, `vite.config.js`, `src/`, `public/`, `server/` — nie robi
 `COPY . .`, więc plik `.env` z sekretami nie wpadnie do obrazu.
 
+> **Limit, o którym warto wiedzieć przed demo:** darmowy Gemini TTS to ok. **10 wypowiedzi
+> na dobę na model**. Aplikacja rotuje cztery modele (~40 wypowiedzi) i cache'uje powtarzalne
+> kwestie, ale przy dłuższym pokazie limit się skończy i egzaminatorka przejdzie na lektora
+> systemowego. Jeśli to ma być demo dla kilku osób, rozważ płatny plan Gemini albo Piper.
+
 Bez `GEMINI_API_KEY` aplikacja też wstanie — sprawdź w logach, który tryb działa:
 
 ```
 lernoo → http://0.0.0.0:3000
-  LLM: gemini (gemini-2.5-flash)
+  LLM: gemini (gemini-3.5-flash-lite)
   TTS: gemini (Aoede)
 ```
 

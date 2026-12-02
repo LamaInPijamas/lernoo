@@ -283,6 +283,8 @@ async function submitAnswer(text) {
   state.listening = false;
   stopLevels();
   setStatus('thinking');
+  // Barge-in: uczeń zaczyna mówić → egzaminatorka natychmiast przestaje.
+  state.avatar?.stop();
   state.avatar?.lookAway();
 
   el.heardCard.hidden = false;
@@ -429,6 +431,9 @@ async function boot() {
   bindEvents();
   await initAvatar();
   setStatus(state.recognizer ? 'idle' : 'blocked');
+
+  // Haczyk diagnostyczny: w konsoli widać stan sesji i uchwyt do awatara.
+  window.__lernoo = { state, api };
 
   // ?start=1 pomija ekran powitalny — przydatne do osadzania i do testów.
   if (new URLSearchParams(location.search).get('start') === '1') startExam();

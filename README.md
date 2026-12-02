@@ -49,7 +49,7 @@ heurystycznie, a mówi lektorem systemowym. Klucz dokłada LLM i głos Gemini.
 |---|---|---|
 | prowadzenie rozmowy | skrypt + bank pytań (`offline.js`) | Gemini (`GEMINI_MODEL`) |
 | reakcja na treść wypowiedzi | heurystyka: długość, słowa kluczowe, wata | model czyta transkrypt i pamięć |
-| głos | `speechSynthesis` (pl-PL) | Gemini TTS, PCM 24 kHz |
+| głos | `speechSynthesis` (pl-PL) | Gemini TTS, PCM 24 kHz (model rotowany, z cache) |
 | ruchy ust | „klapa" na czas mowy | obwiednia amplitudy z PCM |
 
 ## Gdzie jest „mózg"
@@ -111,8 +111,8 @@ npm run e2e                       # pełna pętla w Chrome + zrzuty ekranu
 |---|---|---|
 | `PORT` | `3000` | port HTTP |
 | `GEMINI_API_KEY` | — | klucz z [AI Studio](https://aistudio.google.com/apikey); bez niego tryb offline |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | model rozmowy |
-| `GEMINI_TTS_MODEL` | `gemini-2.5-flash-preview-tts` | model głosu |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | model rozmowy |
+| `GEMINI_TTS_MODEL` | `gemini-3.8-flash-tts` | model głosu |
 | `GEMINI_TTS_VOICE` | `Aoede` | barwa głosu |
 
 ## Ograniczenia, o których warto wiedzieć
@@ -122,8 +122,11 @@ npm run e2e                       # pełna pętla w Chrome + zrzuty ekranu
 - **Mikrofon wymaga HTTPS** (albo `localhost`). Na produkcji certyfikat jest obowiązkowy.
 - **Sesje trzymane w pamięci procesu** (2 h TTL). Przy więcej niż jednej replice
   potrzebny Redis albo sticky sessions.
-- **Gemini TTS jest w wersji preview** — limity i dostępność mogą się zmienić.
-  Aplikacja wtedy zejdzie na lektora przeglądarki, ale warto mieć to na radarze.
+- **Gemini TTS: ~10 żądań na dobę na model (free tier).** Aplikacja rotuje między czterema
+  modelami (~40 wypowiedzi dziennie), cache'uje powtarzalne kwestie (powitanie, przejścia fazowe)
+  i pomija modele, które właśnie zwróciły 429. Mimo to dłuższa sesja demonstracyjna potrafi
+  wyczerpać limit — wtedy egzaminatorka mówi lektorem systemowym (`"tts": "browser"` w `/api/health`).
+  Do pokazów bez limitu: lokalny [Piper](https://github.com/rhasspy/piper) (MIT) albo płatny plan Gemini.
 - **Ocena jest treningowa**, nieoficjalna. Nie udajemy punktacji CKE.
 
 ## Wdrożenie

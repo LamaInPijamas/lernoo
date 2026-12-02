@@ -42,6 +42,22 @@ function spread(value) {
   };
 }
 
+/** Ocena bez modelu — używana też wtedy, gdy model zapomni zwrócić "score". */
+export function heuristicScore(session, text) {
+  const a = analyse(text, session.topic);
+  return {
+    value: a.value,
+    label: a.value >= 4 ? 'pełna, samodzielna wypowiedź' : a.value >= 2.5 ? 'zalążek odpowiedzi' : 'za mało treści',
+    why:
+      a.value >= 4
+        ? 'Trzymasz się tematu i mówisz pełnymi zdaniami.'
+        : a.value >= 2.5
+          ? 'Widać kierunek, ale brakuje przykładu i wniosku.'
+          : 'Odpowiedź jest zbyt krótka, żebym mogła ją ocenić.',
+    criteria: spread(a.value),
+  };
+}
+
 export function offlineReaction({ session, text, reactOnly = false, prevPhase = null }) {
   const a = analyse(text, session.topic);
   const score = {

@@ -5,13 +5,26 @@ export function llmMode() {
 }
 
 export function modelName() {
-  return process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  return process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+}
+
+/**
+ * Kolejność prób. Modele Gemini bywają wyłączane dla nowych kont
+ * (np. gemini-2.5-flash → 404 "no longer available to new users") albo
+ * odpowiadają 503 przy skoku ruchu. Wtedy schodzimy niżej, a na końcu offline.
+ */
+function modelChain() {
+  const primary = modelName();
+  const candidates = [primary, 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+  return [...new Set(candidates.filter(Boolean))];
 }
 
 function thinkingConfig(model) {
-  // 2.5-flash domyślnie "myśli" i potrafi zjeść cały budżet tokenów na reasoning.
-  // Dla rozmowy na żywo chcemy odpowiedzi w ~1-2 s, więc wyłączamy thinking.
-  return model.includes('2.5') ? { thinkingConfig: { thinkingBudget: 0 } } : {};
+  // Modele 2.5 przyjmują budżet 0, ale 3.x odrzuca thinkingBudget i chce thinkingLevel.
+  // Bez tego 3.x "myśli" po kilka sekund, co przy rozmowie na żywo jest nie do przyjęcia.
+  if (model.includes('2.5')) return { thinkingConfig: { thinkingBudget: 0 } };
+  if (/gemini-(3|4)/.test(model)) return { thinkingConfig: { thinkingLevel: 'low' } };
+  return {};
 }
 
 function extractJson(raw) {
@@ -28,15 +41,7 @@ function extractJson(raw) {
   }
 }
 
-/**
- * Jedno wywołanie Gemini z wymuszonym JSON-em, twardym timeoutem i jednym retry.
- * Zwraca null, gdy się nie uda — wywołujący decyduje o fallbacku.
- */
-export async function generateJson({ system, user, temperature = 0.8, timeoutMs = 15000 }) {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) return null;
-
-  const model = modelName();
+async function callModel({ model, key, system, user, temperature, timeoutMs, withThinking }) {
   const body = {
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts: [{ text: user }] }],
@@ -44,47 +49,65 @@ export async function generateJson({ system, user, temperature = 0.8, timeoutMs 
       temperature,
       maxOutputTokens: 1024,
       responseMimeType: 'application/json',
-      ...thinkingConfig(model),
+      ...(withThinking ? thinkingConfig(model) : {}),
     },
   };
 
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(`${API_ROOT}/${model}:generateContent?key=${key}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${API_ROOT}/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
 
-      if (!res.ok) {
-        const detail = await res.text().catch(() => '');
-        const retryable = res.status === 429 || res.status >= 500;
-        console.warn(`[llm] ${res.status} ${res.statusText} ${detail.slice(0, 200)}`);
-        if (retryable && attempt === 0) {
-          await new Promise((r) => setTimeout(r, 400));
-          continue;
-        }
-        return null;
-      }
-
-      const data = await res.json();
-      const raw = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') ?? '';
-      const parsed = extractJson(raw);
-      if (!parsed) {
-        console.warn('[llm] nie udało się sparsować JSON-a:', raw.slice(0, 200));
-        return null;
-      }
-      return parsed;
-    } catch (err) {
-      console.warn('[llm] błąd:', err instanceof Error ? err.message : err);
-      if (attempt === 0) continue;
-      return null;
-    } finally {
-      clearTimeout(timer);
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      return { status: res.status, error: detail.slice(0, 200) };
     }
+
+    const data = await res.json();
+    const raw = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') ?? '';
+    const parsed = extractJson(raw);
+    if (!parsed) return { status: 200, error: `nie-JSON: ${raw.slice(0, 120)}` };
+    return { status: 200, data: parsed };
+  } catch (err) {
+    return { status: 0, error: err instanceof Error ? err.message : String(err) };
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+/**
+ * Jedno wywołanie Gemini z wymuszonym JSON-em, twardym timeoutem i łańcuchem modeli.
+ * Zwraca null, gdy wszystko zawiedzie — wywołujący decyduje o fallbacku.
+ */
+export async function generateJson({ system, user, temperature = 0.8, timeoutMs = 12000 }) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return null;
+
+  for (const model of modelChain()) {
+    let result = await callModel({ model, key, system, user, temperature, timeoutMs, withThinking: true });
+
+    // Parametry "thinking" różnią się między rodzinami modeli — jeśli to one
+    // wywaliły żądanie, ponawiamy bez nich, zamiast tracić całą turę.
+    if (result.status === 400) {
+      result = await callModel({ model, key, system, user, temperature, timeoutMs, withThinking: false });
+    }
+
+    if (result.data) return result.data;
+
+    const retryable = result.status === 503 || result.status === 429 || result.status === 0;
+    console.warn(`[llm] ${model} → ${result.status} ${String(result.error).slice(0, 120)}`);
+    if (!retryable) continue;
+
+    // Jedna szybka ponowna próba na tym samym modelu, potem następny.
+    await new Promise((r) => setTimeout(r, 350));
+    const retry = await callModel({ model, key, system, user, temperature, timeoutMs, withThinking: false });
+    if (retry.data) return retry.data;
+  }
+
   return null;
 }

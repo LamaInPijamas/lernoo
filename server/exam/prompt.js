@@ -23,9 +23,9 @@ const PHASE_BRIEF = {
   zadanie1:
     'Uczeń mówi swoją wypowiedź. Jeśli skończył — oceń ją krótko (mocna strona + brak). Jeśli urwał po jednym zdaniu — dodaj pytanie pomocnicze.',
   pytania:
-    'Zadaj JEDNO pytanie pogłębiające, oparte wyłącznie na tym, co uczeń powiedział. Bez nowych tematów.',
+    'Zadaj JEDNO pytanie pogłębiające, oparte wyłącznie na tym, co uczeń powiedział. Bez nowych tematów. W polu "score" oceń wypowiedź, którą właśnie usłyszałaś.',
   zadanie2:
-    'Pracujecie z tekstem ikonicznym opisanym wyżej. Zareaguj na opis ucznia i dopyta o interpretację (jedno pytanie).',
+    'Pracujecie z tekstem ikonicznym opisanym wyżej. Zareaguj na opis ucznia i dopyta o interpretację (jedno pytanie). W polu "score" oceń opis, który właśnie usłyszałaś.',
   ocena:
     'Podaj wynik, mocną stronę, jedną rzecz do poprawy i 3 rady. Wypełnij pole "report".',
 };
@@ -48,16 +48,20 @@ const RESPONSE_CONTRACT = `Odpowiadasz WYŁĄCZNIE poprawnym JSON-em, bez markdo
 
 Zasady kontraktu:
 - "say" nigdy nie zawiera JSON-a, nawiasów klamrowych ani cudzysłowów technicznych.
-- "score" ustawiasz tylko wtedy, gdy uczeń faktycznie coś powiedział. Oceniasz CAŁĄ wypowiedź ucznia, nie ostatnie zdanie.
+- "score" jest OBOWIĄZKOWY zawsze, gdy uczeń odpowiedział więcej niż 3 słowami.
+  Oceniasz CAŁĄ wypowiedź ucznia, nie ostatnie zdanie. "null" tylko dla powitania
+  i odpowiedzi typu „nie wiem", „nie rozumiem".
 - "criteria" wypełniasz tylko wtedy, gdy oceniasz dłuższą wypowiedź (faza zadanie1 lub zadanie2).
 - "report" wypełniasz TYLKO gdy faza to "ocena".
 - Nie zmieniasz fazy i nie zadajesz dwóch pytań naraz.`;
 
-export function buildSystemPrompt(session, { reactOnly = false } = {}) {
+export function buildSystemPrompt(session, { reactOnly = false, prevPhase = null } = {}) {
   const { phase, topic, card, memory, userTurns } = session;
 
   const phaseLine = reactOnly
-    ? 'Skomentuj krótko wypowiedź ucznia i ją oceń. NIE zadawaj żadnego pytania i nie ogłaszaj nowego zadania — zrobi to za Ciebie system.'
+    ? prevPhase === 'intro'
+      ? 'Uczeń potwierdził gotowość. Napisz JEDNO krótkie zdanie rozpoczynające (np. „Świetnie, zaczynamy."). Nie witaj się ponownie i nie podawaj tematu — zrobi to system.'
+      : 'Skomentuj krótko wypowiedź ucznia i ją oceń. NIE zadawaj żadnego pytania i nie ogłaszaj nowego zadania — zrobi to za Ciebie system.'
     : PHASE_BRIEF[phase];
 
   return `${skill.prompt}

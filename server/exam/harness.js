@@ -1,6 +1,6 @@
 import { buildSystemPrompt, buildTurnPrompt, transition, CRITERIA, PHASE_LABEL, PHASES } from './prompt.js';
 import { generateJson, llmMode } from './llm.js';
-import { offlineReaction, offlineReport } from './offline.js';
+import { offlineReaction, offlineReport, heuristicScore } from './offline.js';
 import { pickPair } from './topics.js';
 
 export const LIMITS = {
@@ -121,6 +121,12 @@ export async function submitTurn(session, text) {
   }
 
   // Ocena i pamięć
+  // Model czasem zapomina o polu "score" (szczególnie gdy fazą jest pytanie).
+  // Dłuższa odpowiedź zawsze dostaje ocenę — inaczej panel i XP kłamią.
+  if (!turn.score && step.prev !== 'intro' && step.words >= 12) {
+    turn.score = heuristicScore(session, clean);
+  }
+
   // Powitanie to nie odpowiedź na pytanie — nie ma czego oceniać.
   if (turn.score && step.prev !== 'intro') {
     session.scores.push({ ...turn.score, turn: session.userTurns, phase: session.phase });
@@ -158,7 +164,7 @@ export async function submitTurn(session, text) {
 async function react(session, text, { reactOnly = false, prevPhase = null } = {}) {
   if (llmMode() === 'gemini') {
     const out = await generateJson({
-      system: buildSystemPrompt(session, { reactOnly }),
+      system: buildSystemPrompt(session, { reactOnly, prevPhase }),
       user: buildTurnPrompt(session, text),
       temperature: session.phase === 'ocena' ? 0.6 : 0.85,
     });
