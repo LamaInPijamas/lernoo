@@ -82,7 +82,8 @@ server/
 src/
 ├── main.js                  UI, stany, pętla tury, raport
 ├── avatar.js                TalkingHead: mood, gesty, mowa, obwiednia ust
-├── speech.js                Web Speech API, cisza 2,4 s kończy turę
+├── speech.js                Web Speech API w trybie ciągłym: auto-restart po onend,
+│                            pauza na czas mowy awatara, cisza 2,2 s kończy turę
 ├── api.js                   fetch do /api
 └── styles.css               design system (tokeny, siatka, responsywność)
 public/
@@ -193,6 +194,7 @@ na ~5 sesji dziennie przy rotacji. Po wyczerpaniu wszystko dalej działa — tyl
 | **TTS free tier = 10 żądań/dobę na model** (429 `GenerateRequestsPerDayPerProjectPerModel-FreeTier`) | rotacja 4 modeli + cache + cooldown 15 min w `tts.js`; ostatecznie lektor przeglądarki |
 | `speechSynthesis` potrafi nigdy nie odpalić | guard 1,6 s + limit czasu w `speakBrowser()` / `speakSystem()` |
 | uczeń mówi podczas mowy awatara | barge-in: `avatar.stop()` na początku `submitAnswer()` |
+| **mikrofon wyłączał się po 2,4 s ciszy** i po każdej odpowiedzi | tryb ciągły: `armed` (ma działać) + `paused` (mówi awatar); `onend` restartuje silnik, dopóki `armed && !paused` |
 | **TTS czytał na głos instrukcję stylu** (36 znaków → 15 s audio) | do modelu idzie tylko `{ text }`; zero promptu w `tts.js` — sprawdzone, że bez instrukcji to 2,2 s |
 | **model włożył instrukcje w pole `say`** (uczeń słyszał prompt) | reguła w skillu + `sanitizeSay()` w `harness.js` (wzorce meta + limit 320 znaków) |
 | usta otwierały się jak przy krzyku | skala `jawOpen` × 0,5 w `envelopeAnim`, fallback flap max 0,34 |
@@ -216,6 +218,14 @@ Pełna instrukcja: `DEPLOY.md`. Skrót decyzji:
 - 2 GB RAM wystarczy na runtime, ale `docker build` potrafi zamrozić maszynę → swap albo build w CI.
 
 ---
+
+## 9b. Mikrofon (stan obecny)
+
+`src/speech.js` trzyma trzy flagi: `armed` (użytkownik chce słuchać), `paused` (egzaminatorka
+mówi — silnik zatrzymany, ale `armed` zostaje), `running` (silnik faktycznie nasłuchuje).
+`onend` restartuje nasłuch po 250 ms, dopóki `armed && !paused`. Odpowiedź leci do serwera
+dopiero, gdy minie 2,2 s ciszy **i** w buforze jest tekst. Wejście w turę wywołuje
+`pause()`, koniec wypowiedzi awatara — `resume()`. Koniec egzaminu wywołuje `disable()`.
 
 ## 9a. Imię ucznia
 

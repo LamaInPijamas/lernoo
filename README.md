@@ -132,6 +132,11 @@ Od 1 stycznia 2027 ceny TTS rosną dwukrotnie ($18 / 1M).
 
 - **Dyktowanie**: Chrome, Edge, Safari. Firefox nie ma `SpeechRecognition` — zostaje
   pole tekstowe (jest zawsze widoczne jako alternatywa).
+- **Mikrofon włącza się raz i zostaje włączony** do końca egzaminu. Pauzuje tylko na czas
+  wypowiedzi egzaminatorki (żeby nie słyszeć samej siebie) i wznawia się automatycznie.
+  Odpowiedź wysyła się po ~2,2 s ciszy, ale tylko gdy w buforze jest tekst — cisza bez
+  słów nie wyłącza nasłuchu. Chrome kończy sesję rozpoznawania po dłuższej ciszy, dlatego
+  `src/speech.js` wznawia ją po każdym `onend`.
 - **Mikrofon wymaga HTTPS** (albo `localhost`). Na produkcji certyfikat jest obowiązkowy.
 - **Sesje trzymane w pamięci procesu** (2 h TTL). Przy więcej niż jednej replice
   potrzebny Redis albo sticky sessions.

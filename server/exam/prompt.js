@@ -23,7 +23,7 @@ const PHASE_BRIEF = {
   zadanie1:
     'Uczeń mówi swoją wypowiedź. Jeśli skończył — oceń ją krótko (mocna strona + brak). Jeśli urwał po jednym zdaniu — dodaj pytanie pomocnicze.',
   pytania:
-    'Zadaj JEDNO pytanie pogłębiające, oparte wyłącznie na tym, co uczeń powiedział. Bez nowych tematów. W polu "score" oceń wypowiedź, którą właśnie usłyszałaś.',
+    'Sprawdź, czy wypowiedź ma stanowisko, argumenty z lektury, kontekst i wniosek (w tej kolejności). Zadaj JEDNO pytanie: o pierwszy brakujący element, a gdy są wszystkie — o najsłabszy argument. Opieraj się wyłącznie na tym, co uczeń powiedział, i nie podawaj brakującego elementu za niego. W polu "score" oceń wypowiedź, którą właśnie usłyszałaś.',
   zadanie2:
     'Pracujecie z tekstem ikonicznym opisanym wyżej. Zareaguj na opis ucznia i dopyta o interpretację (jedno pytanie). W polu "score" oceń opis, który właśnie usłyszałaś.',
   ocena:
@@ -73,7 +73,8 @@ export function buildSystemPrompt(session, { reactOnly = false, prevPhase = null
 Uczeń ma na imię: ${session.student?.name || 'uczeń'}. Zwracaj się do niego po imieniu
 (używaj poprawnego wołacza, np. „Marku", „Anno"), ale nie w każdym zdaniu.
 
-Temat wypowiedzi: „${topic.title}"
+Lektura: ${topic.lektura || 'dowolna, wybrana przez ucznia'}
+Pytanie jawne: „${topic.title}"
 Zadanie: ${topic.brief}
 Tekst ikoniczny (opis karty): ${card.caption}
 Faza: ${phase} (${PHASE_LABEL[phase]})

@@ -1,9 +1,21 @@
 /**
- * Dyktowanie w przeglądarce (Web Speech API).
- * Zero kluczy, zero kosztów — ale tylko Chrome / Edge / Safari.
+ * Dyktowanie w przeglądarce (Web Speech API) w trybie ciągłym.
+ *
+ * Zachowanie: mikrofon włącza się raz i słucha do końca egzaminu.
+ * Chrome kończy sesję rozpoznawania po kilkudziesięciu sekundach ciszy
+ * albo po błędzie „no-speech" — dlatego po każdym `onend` wznawiamy nasłuch.
+ * Odpowiedź wysyłamy dopiero, gdy w buforze jest tekst i zapadnie cisza.
+ *
  * Audio nie opuszcza urządzenia: rozpoznawanie robi system, my dostajemy tekst.
  */
-export function createRecognizer({ lang = 'pl-PL', onPartial, onFinal, onError, silenceMs = 2400 } = {}) {
+export function createRecognizer({
+  lang = 'pl-PL',
+  onPartial,
+  onFinal,
+  onError,
+  onStateChange,
+  silenceMs = 2200,
+} = {}) {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) return null;
 
@@ -13,28 +25,71 @@ export function createRecognizer({ lang = 'pl-PL', onPartial, onFinal, onError, 
   recognition.interimResults = true;
   recognition.maxAlternatives = 1;
 
+  let armed = false; // czy mikrofon ma docelowo działać
+  let paused = false; // chwilowa pauza (mówi egzaminatorka) — nie restartujemy
+  let running = false; // czy silnik właśnie nasłuchuje
   let finalText = '';
   let silenceTimer = null;
-  let active = false;
+  let restartTimer = null;
+  let discardText = false; // przy pauzie/stopie nie wysyłamy tego, co zebrane
+
+  const emit = (status) => onStateChange?.(status);
 
   const clearSilence = () => {
     if (silenceTimer) clearTimeout(silenceTimer);
     silenceTimer = null;
   };
 
-  const armSilence = () => {
+  const clearRestart = () => {
+    if (restartTimer) clearTimeout(restartTimer);
+    restartTimer = null;
+  };
+
+  /** Cisza z tekstem w buforze = koniec odpowiedzi. Cisza bez tekstu = słuchamy dalej. */
+  function armSilence() {
     clearSilence();
     silenceTimer = setTimeout(() => {
-      if (active && finalText.trim()) stop();
+      if (!armed || paused || !running) return;
+      if (finalText.trim()) {
+        try {
+          recognition.stop(); // domknie wynik i wywoła onend
+        } catch {
+          /* silnik już stoi — onend i tak przyjdzie */
+        }
+      }
     }, silenceMs);
+  }
+
+  function scheduleRestart(delay = 250) {
+    clearRestart();
+    restartTimer = setTimeout(startEngine, delay);
+  }
+
+  function startEngine() {
+    if (!armed || paused || running) return;
+    try {
+      recognition.start();
+      running = true;
+      discardText = false;
+      emit('listening');
+    } catch {
+      // Chrome rzuca InvalidStateError, jeśli start() poleci za szybko po stop()
+      running = false;
+      if (armed) scheduleRestart(700);
+    }
+  }
+
+  recognition.onstart = () => {
+    running = true;
+    emit('listening');
   };
 
   recognition.onresult = (event) => {
     let interim = '';
     for (let i = event.resultIndex; i < event.results.length; i++) {
-      const result = event.results[i];
-      const chunk = result[0]?.transcript ?? '';
-      if (result.isFinal) finalText = `${finalText} ${chunk}`.trim();
+      const res = event.results[i];
+      const chunk = res[0]?.transcript ?? '';
+      if (res.isFinal) finalText = `${finalText} ${chunk}`.trim();
       else interim += chunk;
     }
     onPartial?.((finalText + ' ' + interim).trim());
@@ -42,52 +97,99 @@ export function createRecognizer({ lang = 'pl-PL', onPartial, onFinal, onError, 
   };
 
   recognition.onerror = (event) => {
-    if (event.error === 'aborted' || event.error === 'no-speech') return;
-    active = false;
-    clearSilence();
-    onError?.(event.error);
+    const code = event.error;
+    if (code === 'no-speech' || code === 'aborted') return; // norma przy ciągłym nasłuchu
+    if (code === 'not-allowed' || code === 'service-not-allowed') {
+      armed = false;
+      running = false;
+      emit('blocked');
+      onError?.(code);
+      return;
+    }
+    onError?.(code);
   };
 
   recognition.onend = () => {
+    running = false;
     clearSilence();
-    active = false;
+
     const text = finalText.trim();
     finalText = '';
-    onFinal?.(text);
+
+    if (text && !discardText) {
+      onFinal?.(text);
+    } else if (!text) {
+      onPartial?.('');
+    }
+    discardText = false;
+
+    // Silnik padł sam (cisza/„no-speech") — wracamy do nasłuchu,
+    // chyba że trwa pauza na czas wypowiedzi egzaminatorki.
+    if (armed && !paused) scheduleRestart();
+    else if (!armed) emit('off');
   };
 
-  function start() {
-    if (active) return;
-    finalText = '';
-    active = true;
-    try {
-      recognition.start();
-      armSilence();
-    } catch {
-      active = false;
-    }
-  }
-
-  function stop() {
-    clearSilence();
-    if (!active) return;
-    try {
-      recognition.stop();
-    } catch {
-      active = false;
-    }
-  }
-
-  return {
-    start,
-    stop,
-    get active() {
-      return active;
+  const api = {
+    /** Włącz mikrofon na stałe. */
+    resume() {
+      armed = true;
+      paused = false;
+      discardText = false;
+      startEngine();
     },
+
+    /** Chwilowa pauza (np. gdy mówi egzaminatorka) — mikrofon zostaje „włączony". */
+    pause() {
+      paused = true;
+      clearSilence();
+      clearRestart();
+      discardText = true;
+      finalText = '';
+      running = false;
+      try {
+        recognition.abort();
+      } catch {
+        /* już stoi */
+      }
+      emit('paused');
+    },
+
+    /** Wyłącz całkowicie (koniec egzaminu albo decyzja użytkownika). */
+    disable() {
+      armed = false;
+      paused = false;
+      clearSilence();
+      clearRestart();
+      discardText = true;
+      finalText = '';
+      running = false;
+      try {
+        recognition.abort();
+      } catch {
+        /* już stoi */
+      }
+      onPartial?.('');
+      emit('off');
+    },
+
+    get armed() {
+      return armed;
+    },
+
+    get running() {
+      return running;
+    },
+
+    get paused() {
+      return paused;
+    },
+
     get supported() {
       return true;
     },
   };
+
+  return api;
 }
 
 export function speechSupported() {

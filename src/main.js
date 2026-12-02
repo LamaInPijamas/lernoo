@@ -61,8 +61,8 @@ const CRITERIA_LABEL = {
 
 const HINTS = {
   loading: 'Ładuję awatara…',
-  idle: 'Naciśnij mikrofon i mów. Kolejne pytanie pojawi się samo.',
-  listening: 'Słucham. Zakończę po chwili ciszy.',
+  idle: 'Mikrofon wyłączony — kliknij, żeby wrócić do rozmowy.',
+  listening: 'Mikrofon włączony. Mów, kiedy chcesz — wyślę, gdy skończysz.',
   thinking: 'Notuję i oceniam…',
   speaking: 'Pani Zofia mówi.',
   blocked: 'Mikrofon zablokowany. Wpisz odpowiedź w polu poniżej.',
@@ -73,7 +73,7 @@ const state = {
   avatar: null,
   recognizer: null,
   busy: false,
-  listening: false,
+  micArmed: false,
   levelsTimer: null,
   startedAt: 0,
   clock: null,
@@ -194,8 +194,13 @@ async function speak(turn) {
   if (!played) played = await speakSystem(turn.say);
   if (!played) await wait(Math.min(9000, 55 * turn.say.length));
 
-  if (state.listening) return;
-  setStatus('idle');
+  if (state.micArmed) {
+    setStatus('listening');
+    state.recognizer?.resume();
+    pulseLevels();
+  } else {
+    setStatus('idle');
+  }
 }
 
 /* Lektor systemowy — ostatnia linia obrony, gdy nie ma ani awatara, ani TTS z API. */
@@ -258,24 +263,25 @@ function stopLevels() {
 }
 
 function toggleMic() {
-  if (state.busy) return;
-
-  if (state.listening) {
-    state.recognizer?.stop();
-    return;
-  }
-
   if (!state.recognizer) {
     el.typed.focus();
     el.hint.textContent = HINTS.blocked;
     return;
   }
 
-  state.avatar?.stop();
-  state.listening = true;
+  // Klik = wyłącz/włącz na stałe. Mikrofon sam się nie wyłącza.
+  if (state.micArmed) {
+    state.micArmed = false;
+    state.recognizer.disable();
+    stopLevels();
+    setStatus('idle');
+    return;
+  }
+
+  state.micArmed = true;
   setStatus('listening');
   pulseLevels();
-  state.recognizer.start();
+  state.recognizer.resume();
 }
 
 /* ------------------------------ odpowiedź ------------------------------ */
@@ -285,7 +291,7 @@ async function submitAnswer(text) {
   if (!clean || state.busy) return;
 
   state.busy = true;
-  state.listening = false;
+  state.recognizer?.pause();
   stopLevels();
   setStatus('thinking');
   // Barge-in: uczeń zaczyna mówić → egzaminatorka natychmiast przestaje.
@@ -299,6 +305,13 @@ async function submitAnswer(text) {
     const turn = await api.sendTurn(state.sessionId, clean);
     state.busy = false;
     applyTurn(turn);
+
+    if (turn.ended) {
+      state.micArmed = false;
+      state.recognizer?.disable();
+      stopLevels();
+    }
+
     await speak(turn);
     if (turn.ended && turn.report) showReport(turn.report);
   } catch (error) {
@@ -404,6 +417,13 @@ async function startExam() {
     el.mic.hidden = false;
     el.mic.focus({ preventScroll: true });
     await speak(session);
+
+    if (!session.ended) {
+      state.micArmed = true;
+      state.recognizer?.resume();
+      pulseLevels();
+      setStatus('listening');
+    }
   } catch (error) {
     el.start.disabled = false;
     el.introNote.textContent = 'Serwer nie odpowiada. Sprawdź, czy backend działa, i spróbuj ponownie.';
@@ -414,6 +434,7 @@ async function startExam() {
 }
 
 function resetSessionUi() {
+  state.micArmed = false;
   el.heardCard.hidden = true;
   el.heard.textContent = '';
   el.score.hidden = true;
@@ -440,15 +461,23 @@ function setupSpeech() {
       el.heard.textContent = text || '…';
     },
     onFinal: (text) => {
-      stopLevels();
-      state.listening = false;
       if (text.trim()) submitAnswer(text);
-      else setStatus('idle');
+    },
+    onStateChange: (status) => {
+      if (status === 'listening' && !state.busy) setStatus('listening');
+      if (status === 'off' && !state.busy) setStatus('idle');
+      if (status === 'blocked') {
+        state.micArmed = false;
+        stopLevels();
+        setStatus('blocked');
+      }
     },
     onError: (code) => {
-      stopLevels();
-      state.listening = false;
-      setStatus(code === 'not-allowed' || code === 'service-not-allowed' ? 'blocked' : 'idle');
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
+        state.micArmed = false;
+        stopLevels();
+        setStatus('blocked');
+      }
     },
   });
 }
