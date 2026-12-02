@@ -191,7 +191,6 @@ async function speak(turn) {
 
   if (state.listening) return;
   setStatus('idle');
-  if (state.avatar?.ready) state.avatar.lookAtUser();
 }
 
 /* Lektor systemowy — ostatnia linia obrony, gdy nie ma ani awatara, ani TTS z API. */

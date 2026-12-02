@@ -56,7 +56,7 @@ export class Avatar {
       modelFPS: 30,
       avatarMood: 'neutral',
       avatarIdleEyeContact: 0.5,
-      avatarIdleHeadMove: 0.45,
+      avatarIdleHeadMove: 0.32,
       avatarSpeakingEyeContact: 0.62,
       avatarSpeakingHeadMove: 0.55,
       mixerGainSpeech: 1.8,
@@ -82,7 +82,6 @@ export class Avatar {
     });
 
     this.head.setView('upper', { cameraDistance: 0.05, cameraY: 0.04 });
-    this.head.lookAtCamera(1500);
     this.ready = true;
     return this;
   }
