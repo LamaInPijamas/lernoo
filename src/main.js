@@ -61,7 +61,7 @@ const CRITERIA_LABEL = {
 
 const HINTS = {
   loading: 'Ładuję awatara…',
-  idle: 'Mikrofon wyłączony — kliknij, żeby wrócić do rozmowy.',
+  idle: 'Kliknij mikrofon, żeby zacząć mówić. Możesz też wpisać odpowiedź.',
   listening: 'Mikrofon włączony. Mów, kiedy chcesz — wyślę, gdy skończysz.',
   thinking: 'Notuję i oceniam…',
   speaking: 'Pani Zofia mówi.',
@@ -418,12 +418,8 @@ async function startExam() {
     el.mic.focus({ preventScroll: true });
     await speak(session);
 
-    if (!session.ended) {
-      state.micArmed = true;
-      state.recognizer?.resume();
-      pulseLevels();
-      setStatus('listening');
-    }
+    // Nic nie nagrywamy bez decyzji użytkownika: mikrofon włącza dopiero klik.
+    setStatus('idle');
   } catch (error) {
     el.start.disabled = false;
     el.introNote.textContent = 'Serwer nie odpowiada. Sprawdź, czy backend działa, i spróbuj ponownie.';

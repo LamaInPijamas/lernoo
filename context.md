@@ -219,6 +219,14 @@ Pełna instrukcja: `DEPLOY.md`. Skrót decyzji:
 
 ---
 
+## 9c. Tło i mikrofon — decyzje produktowe
+
+- Tło sceny: `public/backgrounds/sala.jpg` (sala egzaminacyjna), warstwa `.stage::before`
+  w `src/styles.css` — przygaszona (`brightness` przez gradient), rozmyta 1,8 px, `isolate`
+  na `.stage` pilnuje kolejności warstw: tło 0 → awatar 1 → kurtyna 2 → napisy 3.
+- Mikrofon **domyślnie wyłączony**; `startExam()` nie woła już `resume()`, tylko `setStatus('idle')`.
+  Włącza się po kliknięciu i od tego momentu działa ciągle (patrz 9b).
+
 ## 9b. Mikrofon (stan obecny)
 
 `src/speech.js` trzyma trzy flagi: `armed` (użytkownik chce słuchać), `paused` (egzaminatorka

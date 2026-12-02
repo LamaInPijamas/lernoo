@@ -239,18 +239,40 @@ button {
   min-height: 0;
   border-radius: 28px;
   overflow: hidden;
-  background:
-    radial-gradient(70% 55% at 50% 18%, rgba(255, 179, 123, 0.14), transparent 70%),
-    linear-gradient(180deg, #221836 0%, #1a1226 62%, #150e1f 100%);
+  background: linear-gradient(180deg, #221836 0%, #1a1226 62%, #150e1f 100%);
   border: 1px solid rgba(247, 240, 231, 0.07);
   box-shadow: var(--shadow);
   transition: opacity 0.6s ease;
+  isolation: isolate;
+}
+
+/* Sala egzaminacyjna za Panią Zofią. Przygaszona i lekko rozmyta,
+   żeby awatar i napisy pozostały czytelne.
+   Zdjęcie jest poglądowe (znak wodny agencji) — do produkcji podmienić na własne. */
+.stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(58% 48% at 50% 18%, rgba(255, 190, 140, 0.22), transparent 62%),
+    linear-gradient(
+      180deg,
+      rgba(23, 16, 33, 0.68) 0%,
+      rgba(23, 16, 33, 0.74) 42%,
+      rgba(21, 14, 31, 0.96) 100%
+    ),
+    url('/backgrounds/sala.jpg') center 38% / cover no-repeat;
+  filter: saturate(0.62) contrast(1.05) blur(1.8px);
+  transform: scale(1.04);
 }
 
 /* Światło „setu" — jedna plama, celowo miękka. */
 .glow {
   position: absolute;
   inset: -20% -10% auto;
+  z-index: 0;
   height: 70%;
   background: radial-gradient(50% 60% at 50% 20%, rgba(255, 196, 150, 0.2), transparent 72%);
   filter: blur(8px);
@@ -260,6 +282,7 @@ button {
 .avatar {
   position: absolute;
   inset: 0;
+  z-index: 1;
 }
 
 /* Dolna kurtyna: napisy muszą być czytelne na twarzy i ubraniu. */
@@ -267,6 +290,7 @@ button {
   content: '';
   position: absolute;
   inset: auto 0 0 0;
+  z-index: 2;
   height: 46%;
   background: linear-gradient(to top, #150e1f 6%, rgba(21, 14, 31, 0.86) 32%, rgba(21, 14, 31, 0) 100%);
   pointer-events: none;
@@ -295,7 +319,7 @@ button {
   font-size: 0.95rem;
   font-weight: 600;
   letter-spacing: -0.01em;
-  z-index: 2;
+  z-index: 3;
 }
 
 .nameplate em {
@@ -356,7 +380,7 @@ body[data-state='listening'] .dot {
   background: rgba(20, 14, 30, 0.6);
   border: 1px solid var(--line);
   backdrop-filter: blur(8px);
-  z-index: 2;
+  z-index: 3;
 }
 
 .score-value {
@@ -531,6 +555,24 @@ body[data-state='listening'] .mic {
   color: #2a0810;
   border-color: rgba(255, 140, 154, 0.6);
   box-shadow: 0 12px 34px -10px rgba(255, 140, 154, 0.75);
+}
+
+body[data-state='idle'] .mic-ring {
+  opacity: 1;
+  border-color: rgba(255, 179, 123, 0.3);
+  animation: hint 2.8s ease-in-out infinite;
+}
+
+@keyframes hint {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.4;
+  }
+  50% {
+    transform: scale(1.14);
+    opacity: 0.05;
+  }
 }
 
 body[data-state='listening'] .mic-ring {

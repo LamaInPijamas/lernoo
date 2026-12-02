@@ -146,6 +146,10 @@ Od 1 stycznia 2027 ceny TTS rosną dwukrotnie ($18 / 1M).
   wyczerpać limit — wtedy egzaminatorka mówi lektorem systemowym (`"tts": "browser"` w `/api/health`).
   Do pokazów bez limitu: lokalny [Piper](https://github.com/rhasspy/piper) (MIT) albo płatny plan Gemini.
 - **Ocena jest treningowa**, nieoficjalna. Nie udajemy punktacji CKE.
+- **Tło sali** (`public/backgrounds/sala.jpg`) to zdjęcie poglądowe ze znakiem wodnym agencji.
+  Do publicznego wdrożenia potrzebna jest licencja albo własne zdjęcie — podmiana to jeden plik.
+- **Mikrofon startuje wyłączony.** Włącza go dopiero klik użytkownika i od tego momentu
+  zostaje włączony do końca egzaminu (pauza tylko na czas wypowiedzi awatara).
 - **TTS dostaje wyłącznie tekst do przeczytania.** Żadnych instrukcji stylu w prompcie —
   sprawdzone: dopisane „Powiedz to ciepło…" model czytał na głos (36 znaków → 15 s audio
   zamiast 2,2 s). Styl wynika więc z doboru głosu, nie z promptu.
