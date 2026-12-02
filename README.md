@@ -1,0 +1,125 @@
+# lernoo
+
+Trener ustnego egzaminu z języka polskiego. Awatar 3D (Pani Zofia) prowadzi rozmowę:
+wita, zadaje temat, dopyta o to, co powiedziałeś, przechodzi do tekstu ikonicznego
+i wystawia ocenę wg pięciu kryteriów.
+
+Wszystko, co decyduje o rozmowie — persona, pamięć, kolejność faz, ocena — siedzi
+w tym repozytorium. Nie ma tu zamkniętej platformy awatarowej ani agentowej.
+
+```
+przeglądarka                          serwer (Express)
+┌───────────────────────┐             ┌──────────────────────────────┐
+│ TalkingHead (3D)      │             │ harness.js  ── maszyna stanów │
+│  ├ awatar .glb        │  POST turn  │ skills/egzaminator.md ─ persona│
+│  └ usta z obwiedni    │ ──────────▶ │ prompt.js   ── kontrakt JSON  │
+│ Web Speech API (STT)  │ ◀────────── │ llm.js      ── Gemini         │
+│ odtwarzanie PCM/TTS   │  say+mood   │ tts.js      ── Gemini TTS     │
+└───────────────────────┘  +score     │ offline.js  ── plan B         │
+                                      └──────────────────────────────┘
+```
+
+## Szybki start
+
+```bash
+npm install
+cp .env.example .env      # opcjonalnie: wklej GEMINI_API_KEY
+npm run dev               # http://localhost:5173 (Vite + API na :3000)
+```
+
+Produkcyjnie:
+
+```bash
+npm run build
+npm start                 # http://localhost:3000
+```
+
+Bez klucza API aplikacja **działa** — egzaminator korzysta z banku pytań, ocenia
+heurystycznie, a mówi lektorem systemowym. Klucz dokłada LLM i głos Gemini.
+
+## Tryby
+
+| | bez `GEMINI_API_KEY` | z `GEMINI_API_KEY` |
+|---|---|---|
+| prowadzenie rozmowy | skrypt + bank pytań (`offline.js`) | Gemini (`GEMINI_MODEL`) |
+| reakcja na treść wypowiedzi | heurystyka: długość, słowa kluczowe, wata | model czyta transkrypt i pamięć |
+| głos | `speechSynthesis` (pl-PL) | Gemini TTS, PCM 24 kHz |
+| ruchy ust | „klapa" na czas mowy | obwiednia amplitudy z PCM |
+
+## Gdzie jest „mózg"
+
+| plik | rola |
+|---|---|
+| `server/exam/harness.js` | maszyna stanów: `intro → zadanie1 → pytania → zadanie2 → ocena`, limity tur, pamięć, punktacja |
+| `server/skills/egzaminator.md` | skill egzaminatorki: ton, długość wypowiedzi, rubryka, zasady zachowania. Markdown z frontmatterem — podmienisz personę bez dotykania kodu |
+| `server/exam/prompt.js` | składa system prompt z sesji (temat, pamięć, faza) + kontrakt JSON odpowiedzi |
+| `server/exam/llm.js` | Gemini z wymuszonym JSON-em, timeoutem i jednym retry; `null` → fallback |
+| `server/exam/tts.js` | Gemini TTS → PCM 16-bit |
+| `server/exam/offline.js` | egzaminator awaryjny + heurystyczna ocena |
+| `src/avatar.js` | TalkingHead: `setMood`, `playGesture`, mowa z PCM lub lektora |
+| `src/speech.js` | dyktowanie w przeglądarce (bez wysyłania audio na serwer) |
+| `src/main.js` | UI, stany, raport |
+
+Fazy ustala kod, nie model. Model dostaje fazę jako fakt i nie może jej zmienić —
+dzięki temu egzamin nie rozjeżdża się, gdy LLM zgubi wątek.
+
+## Lip-sync po polsku
+
+TalkingHead nie ma modułu polskiego (ma `en, de, fr, pt-BR, fi, lt, bn`), a Gemini TTS
+nie zwraca timestampów słów. Dlatego `src/avatar.js` liczy obwiednię amplitudy z PCM-a
+(klatka 45 ms) i steruje `jawOpen`, `mouthFunnel`, `mouthPucker`. Język nie ma znaczenia,
+więc działa też dla polskiego — kosztem tego, że usta nie rozróżniają `p` od `a`.
+Jeśli chcesz prawdziwe visemy, podmień TTS na Azure Speech (zwraca viseme ID) i użyj
+`head.speakAudio({ visemes, vtimes, vdurations })`.
+
+## Awatary
+
+| plik | rozmiar | licencja |
+|---|---|---|
+| `public/avatars/avaturn.glb` | 13 MB | demo Avaturn, **non-commercial** |
+| `public/avatars/vroid.glb` | 2,2 MB | demo VRoid, **non-commercial** |
+
+Podmiana: `?avatar=/avatars/vroid.glb`. Własny model musi mieć rig zgodny z Mixamo,
+blend shape'y ARKit + Oculus i root o nazwie `Armature` — szczegóły w
+[Appendix A TalkingHead](https://github.com/met4citizen/TalkingHead#appendix-a-create-your-own-3d-avatar).
+
+Do wersji komercyjnej: [MPFB](https://static.makehumancommunity.org/mpfb.html) (CC0),
+[Microsoft RocketBox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT) albo
+własne konto Avaturn z licencją komercyjną.
+
+## Testy
+
+```bash
+npm run smoke                     # backend: fazy, raport, TTS (bez przeglądarki)
+BASE_URL=http://localhost:3000 npm run smoke
+
+npm run e2e                       # pełna pętla w Chrome + zrzuty ekranu
+```
+
+`npm run e2e` wymaga uruchomionego serwera i lokalnego Chrome
+(`CHROME_PATH`, domyślnie macOS). Zrzuty lądują w `/tmp/lernoo-shots`.
+
+## Zmienne środowiskowe
+
+| zmienna | domyślnie | znaczenie |
+|---|---|---|
+| `PORT` | `3000` | port HTTP |
+| `GEMINI_API_KEY` | — | klucz z [AI Studio](https://aistudio.google.com/apikey); bez niego tryb offline |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | model rozmowy |
+| `GEMINI_TTS_MODEL` | `gemini-2.5-flash-preview-tts` | model głosu |
+| `GEMINI_TTS_VOICE` | `Aoede` | barwa głosu |
+
+## Ograniczenia, o których warto wiedzieć
+
+- **Dyktowanie**: Chrome, Edge, Safari. Firefox nie ma `SpeechRecognition` — zostaje
+  pole tekstowe (jest zawsze widoczne jako alternatywa).
+- **Mikrofon wymaga HTTPS** (albo `localhost`). Na produkcji certyfikat jest obowiązkowy.
+- **Sesje trzymane w pamięci procesu** (2 h TTL). Przy więcej niż jednej replice
+  potrzebny Redis albo sticky sessions.
+- **Gemini TTS jest w wersji preview** — limity i dostępność mogą się zmienić.
+  Aplikacja wtedy zejdzie na lektora przeglądarki, ale warto mieć to na radarze.
+- **Ocena jest treningowa**, nieoficjalna. Nie udajemy punktacji CKE.
+
+## Wdrożenie
+
+Krok po kroku: [DEPLOY.md](./DEPLOY.md).

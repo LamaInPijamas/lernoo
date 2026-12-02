@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="Kamienica nocą, w jednym oknie pali się światło">
+  <defs>
+    <radialGradient id="lamp" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffd7ae" stop-opacity="0.95" />
+      <stop offset="60%" stop-color="#ffb37b" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#ffb37b" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1b1329" />
+      <stop offset="100%" stop-color="#120c1a" />
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="400" fill="url(#sky)" />
+
+  <!-- sąsiednie kamienice -->
+  <rect x="24" y="86" width="150" height="290" fill="#1d1529" />
+  <rect x="466" y="120" width="150" height="256" fill="#1d1529" />
+
+  <!-- główna kamienica -->
+  <rect x="180" y="54" width="280" height="322" fill="#251b38" />
+  <rect x="180" y="54" width="280" height="10" fill="#33254c" />
+
+  <!-- siatka okien -->
+  <g fill="#2f2245">
+    <rect x="204" y="84" width="52" height="62" rx="2" />
+    <rect x="272" y="84" width="52" height="62" rx="2" />
+    <rect x="340" y="84" width="52" height="62" rx="2" />
+    <rect x="408" y="84" width="28" height="62" rx="2" />
+
+    <rect x="204" y="164" width="52" height="62" rx="2" />
+    <rect x="272" y="164" width="52" height="62" rx="2" />
+    <rect x="340" y="164" width="52" height="62" rx="2" />
+    <rect x="408" y="164" width="28" height="62" rx="2" />
+
+    <rect x="204" y="244" width="52" height="62" rx="2" />
+    <rect x="272" y="244" width="52" height="62" rx="2" />
+    <rect x="340" y="244" width="52" height="62" rx="2" />
+    <rect x="408" y="244" width="28" height="62" rx="2" />
+  </g>
+
+  <!-- jedyne zapalone okno -->
+  <rect x="272" y="164" width="52" height="62" rx="2" fill="#ffb37b" />
+  <rect x="296" y="164" width="4" height="62" fill="#251b38" opacity="0.65" />
+  <rect x="272" y="192" width="52" height="4" fill="#251b38" opacity="0.65" />
+  <circle cx="298" cy="195" r="92" fill="url(#lamp)" style="mix-blend-mode:screen" />
+
+  <!-- drzwi i chodnik -->
+  <rect x="300" y="322" width="40" height="54" fill="#1a1226" />
+  <rect x="0" y="376" width="640" height="24" fill="#1a1226" />
+</svg>

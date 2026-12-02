@@ -1,0 +1,278 @@
+import { buildSystemPrompt, buildTurnPrompt, transition, CRITERIA, PHASE_LABEL, PHASES } from './prompt.js';
+import { generateJson, llmMode } from './llm.js';
+import { offlineReaction, offlineReport } from './offline.js';
+import { pickPair } from './topics.js';
+
+export const LIMITS = {
+  maxUserTurns: 9,
+  monologueMinWords: 12,
+  maxFacts: 8,
+  maxErrors: 6,
+};
+
+const MOODS = ['neutral', 'warm', 'thinking', 'encouraging', 'strict', 'pleased'];
+const GESTURES = ['none', 'handup', 'index', 'ok', 'thumbup', 'thumbdown', 'side', 'shrug'];
+
+const wordCount = (text) => String(text || '').trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+const uniq = (arr, max) => [...new Set(arr.map((x) => String(x).trim()).filter(Boolean))].slice(-max);
+
+export function createSession(id) {
+  const seed = Date.now();
+  const { topic, card } = pickPair(seed);
+  return {
+    id,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    phase: 'intro',
+    phaseTurns: 0,
+    userTurns: 0,
+    monologueRetries: 0,
+    pytaniaAnswers: 0,
+    cardAnswers: 0,
+    topic,
+    card,
+    transcript: [],
+    scores: [],
+    xp: 0,
+    memory: { facts: [], errors: [], strengths: [], asked: [] },
+    ended: false,
+  };
+}
+
+export function greeting(session) {
+  const say = `Dzień dobry. Nazywam się Zofia i poprowadzę Twoją próbę egzaminu ustnego. Temat na dziś: „${session.topic.title}". Gotowy?`;
+  pushAssistant(session, say);
+  return {
+    say,
+    mood: 'warm',
+    gesture: 'ok',
+    phase: session.phase,
+    score: null,
+    report: null,
+    progress: 5,
+    ...snapshot(session),
+  };
+}
+
+/* ---------------------------- maszyna stanów ---------------------------- */
+
+function plan(session, text) {
+  const prev = session.phase;
+  const words = wordCount(text);
+  let next = 'ocena';
+
+  if (prev === 'intro') {
+    next = 'zadanie1';
+  } else if (prev === 'zadanie1') {
+    next = words < LIMITS.monologueMinWords && session.monologueRetries < 1 ? 'zadanie1' : 'pytania';
+  } else if (prev === 'pytania') {
+    next = session.pytaniaAnswers >= 1 ? 'zadanie2' : 'pytania';
+  } else if (prev === 'zadanie2') {
+    next = session.cardAnswers >= 1 ? 'ocena' : 'zadanie2';
+  }
+
+  // Bezpiecznik: nigdy nie ciągniemy sesji w nieskończoność.
+  if (session.userTurns + 1 >= LIMITS.maxUserTurns) next = 'ocena';
+
+  return { prev, next, words };
+}
+
+function commit(session, { prev, next }) {
+  session.userTurns += 1;
+
+  if (prev === 'zadanie1' && next === 'zadanie1') session.monologueRetries += 1;
+  if (prev === 'pytania') session.pytaniaAnswers += 1;
+  if (prev === 'zadanie2') session.cardAnswers += 1;
+
+  if (next !== prev) {
+    session.phase = next;
+    session.phaseTurns = 0;
+    if (next === 'pytania') session.pytaniaAnswers = 0;
+    if (next === 'zadanie2') session.cardAnswers = 0;
+  } else {
+    session.phaseTurns += 1;
+  }
+}
+
+/* ------------------------------- tura ---------------------------------- */
+
+export async function submitTurn(session, text) {
+  const clean = String(text || '').trim().slice(0, 1200);
+  session.transcript.push({ role: 'user', text: clean, at: Date.now() });
+
+  const step = plan(session, clean);
+  commit(session, step);
+
+  // Wejście w fazę, która wnosi nowy materiał (temat / karta) — wtedy model tylko
+  // komentuje i ocenia, a polecenie dokładamy z kodu, żeby nie rozjechało się z tematem.
+  const setup = step.next !== step.prev && ['zadanie1', 'zadanie2'].includes(step.next)
+    ? transition({ phase: step.next, session })
+    : null;
+
+  const raw = await react(session, clean, { reactOnly: Boolean(setup), prevPhase: step.prev });
+  const turn = normalizeTurn(session, raw);
+
+  let say = turn.say;
+  if (setup) {
+    say = `${trimSentences(turn.say, 1)} ${setup.say}`.trim();
+    turn.mood = setup.mood;
+    turn.gesture = setup.gesture;
+  }
+
+  // Ocena i pamięć
+  // Powitanie to nie odpowiedź na pytanie — nie ma czego oceniać.
+  if (turn.score && step.prev !== 'intro') {
+    session.scores.push({ ...turn.score, turn: session.userTurns, phase: session.phase });
+    session.xp += Math.round(turn.score.value * 12);
+  }
+
+  if (turn.memory) {
+    session.memory.facts = uniq([...session.memory.facts, ...turn.memory.facts], LIMITS.maxFacts);
+    session.memory.errors = uniq([...session.memory.errors, ...turn.memory.errors], LIMITS.maxErrors);
+    session.memory.strengths = uniq([...session.memory.strengths, ...turn.memory.strengths], 5);
+  }
+  if (say.includes('?') && session.phase !== 'ocena') {
+    session.memory.asked = uniq([...session.memory.asked, say], 6);
+  }
+
+  pushAssistant(session, say);
+
+  const isFinal = session.phase === 'ocena';
+  if (isFinal) session.ended = true;
+
+  const report = isFinal ? buildReport(session, turn.report) : null;
+
+  return {
+    say,
+    mood: turn.mood,
+    gesture: turn.gesture,
+    phase: session.phase,
+    score: turn.score || null,
+    report,
+    progress: progressOf(session),
+    ...snapshot(session),
+  };
+}
+
+async function react(session, text, { reactOnly = false, prevPhase = null } = {}) {
+  if (llmMode() === 'gemini') {
+    const out = await generateJson({
+      system: buildSystemPrompt(session, { reactOnly }),
+      user: buildTurnPrompt(session, text),
+      temperature: session.phase === 'ocena' ? 0.6 : 0.85,
+    });
+    if (out) return out;
+  }
+  return offlineReaction({ session, text, reactOnly, prevPhase });
+}
+
+function normalizeTurn(session, raw) {
+  const out = {
+    say: typeof raw?.say === 'string' && raw.say.trim() ? raw.say.trim() : 'Dziękuję.',
+    mood: MOODS.includes(raw?.mood) ? raw.mood : 'warm',
+    gesture: GESTURES.includes(raw?.gesture) ? raw.gesture : 'none',
+    score: null,
+    memory: { facts: [], errors: [], strengths: [] },
+    report: null,
+  };
+
+  out.say = out.say.replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').slice(0, 700);
+
+  if (raw?.score && typeof raw.score === 'object') {
+    const value = clamp(Number(raw.score.value) || 0, 0, 5);
+    const criteria = raw.score.criteria && typeof raw.score.criteria === 'object' ? raw.score.criteria : null;
+    out.score = {
+      value: Math.round(value * 2) / 2,
+      label: String(raw.score.label || '').slice(0, 60) || 'ocena',
+      why: String(raw.score.why || '').slice(0, 200),
+      criteria: criteria
+        ? Object.fromEntries(CRITERIA.map((k) => [k, clamp(Number(criteria[k]) || 0, 0, 5)]))
+        : undefined,
+    };
+  }
+
+  if (raw?.memory) {
+    out.memory.facts = toList(raw.memory.facts);
+    out.memory.errors = toList(raw.memory.errors);
+    out.memory.strengths = toList(raw.memory.strengths);
+  }
+
+  if (raw?.report) {
+    out.report = {
+      summary: String(raw.report.summary || '').slice(0, 600),
+      tips: toList(raw.report.tips).slice(0, 3),
+    };
+  }
+
+  return out;
+}
+
+const toList = (v) => (Array.isArray(v) ? v.map((x) => String(x).slice(0, 140)) : []);
+
+function trimSentences(text, n) {
+  const parts = String(text).split(/(?<=[.!?])\s+/).filter(Boolean);
+  return parts.slice(0, n).join(' ');
+}
+
+function pushAssistant(session, say) {
+  session.transcript.push({ role: 'assistant', text: say, at: Date.now() });
+  session.updatedAt = Date.now();
+}
+
+/* ------------------------------ raport --------------------------------- */
+
+function criteriaAverages(session) {
+  const out = {};
+  for (const key of CRITERIA) {
+    const values = session.scores.map((s) => s.criteria?.[key]).filter((v) => typeof v === 'number');
+    out[key] = values.length ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10 : 0;
+  }
+  return out;
+}
+
+export function buildReport(session, llmReport) {
+  const criteria = criteriaAverages(session);
+  const values = session.scores.map((s) => s.value);
+  const overall = values.length ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10 : 0;
+  const fallback = offlineReport(session);
+
+  return {
+    overall,
+    answers: values.length,
+    criteria,
+    summary: llmReport?.summary || fallback.summary,
+    tips: llmReport?.tips?.length ? llmReport.tips : fallback.tips,
+    xp: session.xp,
+    topic: session.topic.title,
+  };
+}
+
+export function progressOf(session) {
+  const index = PHASES.indexOf(session.phase);
+  const base = (index / (PHASES.length - 1)) * 100;
+  const within = session.phase === 'intro' ? 0 : Math.min(1, session.phaseTurns / 3) * (100 / (PHASES.length - 1));
+  return Math.round(clamp(base + within, 0, 100));
+}
+
+export function snapshot(session) {
+  return {
+    phase: session.phase,
+    phaseLabel: PHASE_LABEL[session.phase],
+    progress: progressOf(session),
+    xp: session.xp,
+    ended: session.ended,
+    topic: session.topic,
+    card: session.card,
+    memory: {
+      facts: session.memory.facts,
+      errors: session.memory.errors,
+      strengths: session.memory.strengths,
+    },
+    scores: session.scores.map((s) => ({ value: s.value, label: s.label, why: s.why, phase: s.phase })),
+    turn: session.userTurns,
+    modes: { llm: llmMode() },
+  };
+}
+
+export { PHASES, PHASE_LABEL };

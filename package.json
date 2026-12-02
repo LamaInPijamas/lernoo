@@ -1,0 +1,30 @@
+{
+  "name": "lernoo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Trener ustnego egzaminu z polskiego: awatar 3D, własny harness egzaminatora, Web Speech API.",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "dev:server": "node --watch server/index.js",
+    "dev:web": "vite",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "smoke": "node scripts/smoke.js",
+    "e2e": "node scripts/e2e.mjs"
+  },
+  "dependencies": {
+    "@met4citizen/talkinghead": "^1.8.2",
+    "compression": "^1.8.2",
+    "dotenv": "^18.0.10",
+    "express": "^4.22.3",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.2",
+    "vite": "^7.3.8"
+  }
+}

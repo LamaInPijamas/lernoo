@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>lernoo — próba egzaminu ustnego z polskiego</title>
+    <meta
+      name="description"
+      content="Symulacja ustnego egzaminu z języka polskiego z awatarem-egzaminatorką. Mówisz na głos, dostajesz ocenę i konkretne wskazówki."
+    />
+    <meta name="theme-color" content="#171021" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body data-state="loading">
+    <div class="app">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="lernoo, strona główna">
+          <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M4 12c0-4.4 3.6-8 8-8s8 3.6 8 8-3.6 8-8 8"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.4"
+              stroke-linecap="round"
+            />
+            <circle cx="12" cy="12" r="2.6" fill="currentColor" />
+          </svg>
+          <span class="brand-name">lernoo</span>
+          <span class="brand-sub">trener egzaminu ustnego</span>
+        </a>
+
+        <div class="stats" aria-live="polite">
+          <div class="stat">
+            <span id="stat-xp">0</span>
+            <small>XP</small>
+          </div>
+          <div class="stat">
+            <span id="stat-timer">00:00</span>
+            <small>czas</small>
+          </div>
+          <button id="btn-report" class="ghost" type="button" hidden>Zobacz raport</button>
+        </div>
+      </header>
+
+      <nav class="rail" aria-label="Przebieg próby">
+        <ol id="rundown">
+          <li data-phase="intro"><b>Powitanie</b><i></i></li>
+          <li data-phase="zadanie1"><b>Wypowiedź</b><i></i></li>
+          <li data-phase="pytania"><b>Pytania</b><i></i></li>
+          <li data-phase="zadanie2"><b>Tekst ikoniczny</b><i></i></li>
+          <li data-phase="ocena"><b>Ocena</b><i></i></li>
+        </ol>
+        <p class="rail-note" id="rail-note">Około 6 minut mówienia.</p>
+      </nav>
+
+      <main class="stage" id="stage">
+        <div class="glow" aria-hidden="true"></div>
+        <div class="avatar" id="avatar"></div>
+
+        <div class="nameplate" id="nameplate">
+          <span class="dot" aria-hidden="true"></span>
+          Pani Zofia
+          <em>egzaminatorka</em>
+        </div>
+
+        <p class="line" id="line" aria-live="polite">
+          Ładuję awatara i zapisuję Twoją sesję.
+        </p>
+
+        <div class="score" id="score" hidden>
+          <span class="score-value" id="score-value">—</span>
+          <span class="score-label" id="score-label"></span>
+        </div>
+      </main>
+
+      <aside class="panel" aria-label="Materiały i pamięć egzaminatora">
+        <section class="card" id="topic-card" hidden>
+          <h2 class="card-title">Temat</h2>
+          <p class="topic-title" id="topic-title"></p>
+          <p class="topic-brief" id="topic-brief"></p>
+        </section>
+
+        <section class="card" id="card-card" hidden>
+          <h2 class="card-title">Tekst ikoniczny</h2>
+          <img id="card-img" alt="Karta z tekstem ikonicznym" loading="lazy" />
+          <p class="topic-brief" id="card-caption"></p>
+        </section>
+
+        <section class="card">
+          <h2 class="card-title">Pamięć egzaminatora</h2>
+          <div class="chips" id="memory">
+            <span class="chip muted">Jeszcze nic nie zapisałam.</span>
+          </div>
+        </section>
+
+        <section class="card" id="heard-card" hidden>
+          <h2 class="card-title">Co usłyszałam</h2>
+          <p class="heard" id="heard"></p>
+        </section>
+      </aside>
+
+      <footer class="dock">
+        <p class="hint" id="hint">Naciśnij i mów. Kolejne pytanie pojawi się automatycznie.</p>
+
+        <div class="dock-mic">
+          <button id="mic" class="mic" type="button" hidden aria-label="Zacznij mówić">
+            <svg class="mic-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" />
+              <path
+                d="M6 11a6 6 0 0 0 12 0M12 17v4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span class="mic-ring" aria-hidden="true"></span>
+          </button>
+          <div class="levels" id="levels" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+        </div>
+
+        <form class="typebar" id="typebar" hidden>
+          <input
+            id="typed"
+            type="text"
+            placeholder="Albo wpisz odpowiedź tutaj…"
+            autocomplete="off"
+            aria-label="Wpisz odpowiedź"
+          />
+          <button type="submit" class="send" aria-label="Wyślij odpowiedź">Wyślij</button>
+        </form>
+      </footer>
+    </div>
+
+    <div class="intro" id="intro">
+      <div class="intro-inner">
+        <p class="intro-kicker"><span class="dot" aria-hidden="true"></span> Próba ustna z języka polskiego</p>
+        <h1>Ustny polski<br /><span>bez publiczności.</span></h1>
+        <p class="intro-lead">
+          Pani Zofia wysłucha Twojej wypowiedzi, dopyta o to, co powiedziałeś, i oceni wg pięciu kryteriów.
+          Mówisz na głos — mikrofon i słuchawki wystarczą.
+        </p>
+        <ul class="intro-list">
+          <li><b>6 minut</b> rozmowy, potem raport</li>
+          <li><b>Ocena</b> po każdym pytaniu, nie tylko na końcu</li>
+          <li><b>Twój głos</b> jest przetwarzany w przeglądarce</li>
+        </ul>
+        <div class="intro-actions">
+          <button id="start" class="primary" type="button">Zacznij próbę</button>
+          <p class="intro-note" id="intro-note">
+            Potrzebny Chrome, Edge lub Safari. Nic nie instalujesz.
+          </p>
+        </div>
+      </div>
+      <div class="intro-figure" aria-hidden="true">
+        <div class="figure-glow"></div>
+        <div class="figure-rings"><i></i><i></i><i></i></div>
+      </div>
+    </div>
+
+    <div class="modal" id="report" hidden role="dialog" aria-modal="true" aria-labelledby="report-title">
+      <div class="modal-inner">
+        <button class="close" id="report-close" type="button" aria-label="Zamknij raport">×</button>
+        <p class="modal-kicker">raport z próby</p>
+        <h2 id="report-title">Twój wynik</h2>
+        <p class="report-overall"><b id="report-overall">—</b><span>/ 5 średnia z odpowiedzi</span></p>
+        <div class="bars" id="report-bars"></div>
+        <p class="report-summary" id="report-summary"></p>
+        <ul class="report-tips" id="report-tips"></ul>
+        <div class="report-actions">
+          <button class="primary" id="again" type="button">Jeszcze raz</button>
+          <button class="ghost" id="report-print" type="button">Zapisz jako PDF</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
