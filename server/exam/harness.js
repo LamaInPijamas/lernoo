@@ -2,6 +2,7 @@ import { buildSystemPrompt, buildTurnPrompt, transition, CRITERIA, PHASE_LABEL, 
 import { generateJson, llmMode } from './llm.js';
 import { offlineReaction, offlineReport, heuristicScore } from './offline.js';
 import { pickPair } from './topics.js';
+import { CRISIS_TEXT, detectCrisis, isCrisisReply } from './safety.js';
 
 export const LIMITS = {
   maxUserTurns: 9,
@@ -143,6 +144,9 @@ export async function submitTurn(session, text) {
   const clean = String(text || '').trim().slice(0, 1200);
   session.transcript.push({ role: 'user', text: clean, at: Date.now() });
 
+  // Kryzys ma pierwszeństwo przed egzaminem: bez modelu, bez faz, bez oceny.
+  if (session.crisis || detectCrisis(clean)) return crisisTurn(session);
+
   const step = plan(session, clean);
   commit(session, step);
 
@@ -154,6 +158,9 @@ export async function submitTurn(session, text) {
 
   const raw = await react(session, clean, { reactOnly: Boolean(setup), prevPhase: step.prev });
   const turn = normalizeTurn(session, raw);
+
+  // Model sam rozpoznał kryzys (reguła w skillu) → stały tekst w całości, nie przez capSpeech.
+  if (isCrisisReply(turn.say)) return crisisTurn(session);
 
   let say = sanitizeSay(turn.say, session.phase);
   turn.say = say;
@@ -200,6 +207,26 @@ export async function submitTurn(session, text) {
     phase: session.phase,
     score: turn.score || null,
     report,
+    progress: progressOf(session),
+    ...snapshot(session),
+  };
+}
+
+/**
+ * Odpowiedź kryzysowa: stały tekst w całości (bez capSpeech i trimSentences, żeby nie zgubić
+ * numerów 116 111 / 116 123 / 112), bez oceny i bez zmiany fazy. Sesja zostaje zablokowana —
+ * kolejne tury dostają ten sam tekst, nauka wraca dopiero w nowej sesji.
+ */
+function crisisTurn(session) {
+  session.crisis = true;
+  pushAssistant(session, CRISIS_TEXT);
+  return {
+    say: CRISIS_TEXT,
+    mood: 'neutral',
+    gesture: 'none',
+    phase: session.phase,
+    score: null,
+    report: null,
     progress: progressOf(session),
     ...snapshot(session),
   };
@@ -313,6 +340,7 @@ export function snapshot(session) {
     progress: progressOf(session),
     xp: session.xp,
     ended: session.ended,
+    crisis: Boolean(session.crisis),
     student: { name: session.student?.name || '' },
     topic: session.topic,
     card: session.card,
